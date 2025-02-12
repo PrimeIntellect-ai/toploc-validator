@@ -132,6 +132,17 @@ def main():
     # Store validation time in app state so it's accessible to validate_file
     app.state.debug_validation_time = args.debug_validation_time
     
+    # Print args table using rich
+    from rich.table import Table
+    from rich.console import Console
+    
+    console = Console()
+    table = Table(title="Server Configuration")
+    table.add_column("Parameter", style="cyan")
+    table.add_column("Value", style="green")
+    table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
+    console.print(table)
+
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
 
