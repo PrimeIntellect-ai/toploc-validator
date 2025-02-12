@@ -1,13 +1,19 @@
 """Web server module for the Leviticus package."""
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Body
 from typing import Dict, Optional
 import asyncio
 from enum import Enum
 from datetime import datetime
 import random
+import logging
+from pydantic import BaseModel
 
 app = FastAPI()
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 class ValidationStatus(Enum):
     PENDING = "pending"
@@ -57,8 +63,14 @@ async def validate_file(filename: str):
     # Simulate validation result (random for demonstration)
     return ValidationStatus.ACCEPTED if random.random() > 0.5 else ValidationStatus.REJECTED
 
+class ValidationRequest(BaseModel):
+    file_sha: str
+
 @app.post("/validate/{filename}")
-async def start_validation(filename: str):
+async def start_validation(filename: str, file_data: ValidationRequest):
+    # Log the file SHA
+    logger.info(f"Received validation request for {filename} with SHA: {file_data.file_sha}")
+
     # Check if server is already processing a validation
     if await server_state.is_busy():
         raise HTTPException(
