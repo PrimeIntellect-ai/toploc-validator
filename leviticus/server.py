@@ -1,6 +1,6 @@
 """Web server module for the Leviticus package."""
 
-from fastapi import FastAPI, HTTPException, Body
+from fastapi import FastAPI, HTTPException
 from typing import Dict, Optional
 import asyncio
 from enum import Enum
