@@ -8,6 +8,7 @@ from datetime import datetime
 import random
 import logging
 from pydantic import BaseModel
+import argparse
 
 app = FastAPI()
 
@@ -57,8 +58,12 @@ async def validate_file(filename: str):
     Simulate file validation process.
     In a real implementation, you would add your actual validation logic here.
     """
+    # Get validation time from app state
+    validation_time = app.state.debug_validation_time
+    print(f"Validation time: {validation_time}")
+    
     # Simulate some processing time
-    await asyncio.sleep(5)
+    await asyncio.sleep(validation_time)
     
     # Simulate validation result (random for demonstration)
     return ValidationStatus.ACCEPTED if random.random() > 0.5 else ValidationStatus.REJECTED
@@ -116,6 +121,17 @@ async def root():
 
 def main():
     """Entry point for the CLI command."""
+    parser = argparse.ArgumentParser(description='File Validation Server')
+    parser.add_argument('--debug-validation-time', 
+                       type=float, 
+                       default=5.0,
+                       help='Debug option: Set the validation sleep time in seconds (default: 5.0)')
+    
+    args = parser.parse_args()
+    
+    # Store validation time in app state so it's accessible to validate_file
+    app.state.debug_validation_time = args.debug_validation_time
+    
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
 
