@@ -126,6 +126,10 @@ def main():
                        type=float, 
                        default=5.0,
                        help='Debug option: Set the validation sleep time in seconds (default: 5.0)')
+    parser.add_argument('--port',
+                       type=int,
+                       default=8000,
+                       help='Port to run the server on (default: 8000)')
     
     args = parser.parse_args()
     
@@ -141,10 +145,11 @@ def main():
     table.add_column("Parameter", style="cyan")
     table.add_column("Value", style="green")
     table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
+    table.add_row("Port", str(args.port))
     console.print(table)
 
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=args.port)
 
 if __name__ == "__main__":
     main()
