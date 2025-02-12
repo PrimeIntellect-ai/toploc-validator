@@ -52,12 +52,21 @@ Content-Type: application/json
 }
 ```
 
-Response:
+Response (Success):
 ```json
 {
     "message": "Validation started for {filename}"
 }
 ```
+
+Response (Server Busy - 429):
+```json
+{
+    "detail": "Server is busy processing {current_filename}. Please retry later."
+}
+```
+
+Note: The server processes one validation at a time. If a validation request is made while another validation is in progress, the server will respond with a 429 (Too Many Requests) status code.
 
 #### Check Validation Status
 
