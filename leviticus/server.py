@@ -1,13 +1,106 @@
 """Web server module for the Leviticus package."""
-from fastapi import FastAPI
-from . import main
+
+from fastapi import FastAPI, HTTPException
+from typing import Dict, Optional
+import asyncio
+from enum import Enum
+from datetime import datetime
+import random
 
 app = FastAPI()
 
+class ValidationStatus(Enum):
+    PENDING = "pending"
+    ACCEPTED = "accept"
+    REJECTED = "reject"
+
+class ValidationState:
+    def __init__(self):
+        self.status: ValidationStatus = ValidationStatus.PENDING
+        self.start_time: datetime = datetime.now()
+
+class ValidationServer:
+    def __init__(self):
+        self.validation_states: Dict[str, ValidationState] = {}
+        self.current_validation: Optional[str] = None
+        self.lock = asyncio.Lock()
+
+    async def is_busy(self) -> bool:
+        async with self.lock:
+            return self.current_validation is not None
+
+    async def start_validation(self, filename: str) -> bool:
+        async with self.lock:
+            if self.current_validation is not None:
+                return False
+            self.current_validation = filename
+            self.validation_states[filename] = ValidationState()
+            return True
+
+    async def complete_validation(self, filename: str, status: ValidationStatus):
+        async with self.lock:
+            if filename != self.current_validation:
+                raise ValueError("Unexpected validation completion")
+            self.validation_states[filename].status = status
+            self.current_validation = None
+
+server_state = ValidationServer()
+
+async def validate_file(filename: str):
+    """
+    Simulate file validation process.
+    In a real implementation, you would add your actual validation logic here.
+    """
+    # Simulate some processing time
+    await asyncio.sleep(5)
+    
+    # Simulate validation result (random for demonstration)
+    return ValidationStatus.ACCEPTED if random.random() > 0.5 else ValidationStatus.REJECTED
+
+@app.post("/validate/{filename}")
+async def start_validation(filename: str):
+    # Check if server is already processing a validation
+    if await server_state.is_busy():
+        raise HTTPException(
+            status_code=429,  # Too Many Requests
+            detail=f"Server is busy processing {server_state.current_validation}. Please retry later."
+        )
+    
+    # Try to start validation
+    if not await server_state.start_validation(filename):
+        raise HTTPException(
+            status_code=429,
+            detail="Server is busy. Please retry later."
+        )
+    
+    # Start validation process in background
+    async def process_validation():
+        try:
+            result = await validate_file(filename)
+            await server_state.complete_validation(filename, result)
+        except Exception as e:
+            # In case of error, make sure to release the lock
+            await server_state.complete_validation(filename, ValidationStatus.REJECTED)
+            raise e
+
+    # Run validation in background without waiting for it to complete
+    asyncio.create_task(process_validation())
+    
+    return {"message": f"Validation started for {filename}"}
+
+@app.get("/status/{filename}")
+async def get_validation_status(filename: str):
+    if filename not in server_state.validation_states:
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    return {
+        "status": server_state.validation_states[filename].status.value,
+        "is_current": filename == server_state.current_validation
+    }
+
 @app.get("/")
 async def root():
-    """Root endpoint."""
-    return {"message": main.hello()}
+    return {"message": "File Validation Server"}
 
 def main():
     """Entry point for the CLI command."""
