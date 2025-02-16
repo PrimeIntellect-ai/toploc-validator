@@ -24,14 +24,28 @@ class ValidationServer:
     def __init__(self):
         self.validation_states: Dict[str, ValidationState] = {}
         self.current_validation: Optional[str] = None
-        self.lock = asyncio.Lock()
+        # Lock for thread-safe operations
+        self._lock = asyncio.Lock()
 
     async def is_busy(self) -> bool:
-        async with self.lock:
+        """Check if the server is busy with a validation.
+
+        Returns:
+            bool: True if the server is busy, False otherwise.
+        """
+        async with self._lock:
             return self.current_validation is not None
 
     async def start_validation(self, filename: str) -> bool:
-        async with self.lock:
+        """Start a new validation.
+
+        Args:
+            filename (str): The filename of the file to validate.
+
+        Returns:
+            bool: True if the validation was started, False if the server is busy.
+        """
+        async with self._lock:
             if self.current_validation is not None:
                 return False
             self.current_validation = filename
@@ -39,7 +53,16 @@ class ValidationServer:
             return True
 
     async def complete_validation(self, filename: str, status: ValidationStatus):
-        async with self.lock:
+        """Complete a validation.
+
+        Args:
+            filename (str): The filename of the file to validate.
+            status (ValidationStatus): The status of the validation.
+
+        Raises:
+            ValueError: If the validation completion is unexpected (not the current validation).
+        """
+        async with self._lock:
             if filename != self.current_validation:
                 raise ValueError("Unexpected validation completion")
             self.validation_states[filename].status = status
