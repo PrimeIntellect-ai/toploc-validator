@@ -13,6 +13,11 @@ dependencies = [
     "uvicorn[standard]",
 ]
 
+[project.optional-dependencies]
+gcp = [
+    "google-cloud-storage",
+]
+
 [tool.uv]
 dev-dependencies = [
     "ruff",
