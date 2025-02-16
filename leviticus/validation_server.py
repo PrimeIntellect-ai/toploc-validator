@@ -1,6 +1,7 @@
 """Validation server state management module."""
 
 from typing import Dict, Optional
+from dataclasses import dataclass, field
 import asyncio
 from enum import Enum
 from datetime import datetime
@@ -8,14 +9,15 @@ from datetime import datetime
 
 class ValidationStatus(Enum):
     PENDING = "pending"
+    CRASHED = "crashed"
     ACCEPTED = "accept"
     REJECTED = "reject"
 
 
+@dataclass
 class ValidationState:
-    def __init__(self):
-        self.status: ValidationStatus = ValidationStatus.PENDING
-        self.start_time: datetime = datetime.now()
+    status: ValidationStatus = ValidationStatus.PENDING
+    start_time: datetime = field(default_factory=datetime.now)
 
 
 class ValidationServer:
