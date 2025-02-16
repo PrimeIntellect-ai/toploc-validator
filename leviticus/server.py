@@ -42,23 +42,17 @@ class ValidationRequest(BaseModel):
 
 
 @app.post("/validate/{filename}")
-async def start_validation(filename: str, file_data: ValidationRequest):
+async def post_validate(filename: str, file_data: ValidationRequest):
     # Log the file SHA
     logger.info(
         f"Received validation request for {filename} with SHA: {file_data.file_sha}"
     )
 
     # Check if server is already processing a validation
-    if await server_state.is_busy():
+    if not await server_state.start_validation(filename):
         raise HTTPException(
             status_code=429,  # Too Many Requests
             detail=f"Server is busy processing {server_state.current_validation}. Please retry later.",
-        )
-
-    # Try to start validation
-    if not await server_state.start_validation(filename):
-        raise HTTPException(
-            status_code=429, detail="Server is busy. Please retry later."
         )
 
     # Start validation process in background
@@ -67,8 +61,8 @@ async def start_validation(filename: str, file_data: ValidationRequest):
             result = await validate_file(filename)
             await server_state.complete_validation(filename, result)
         except Exception as e:
-            # In case of error, make sure to release the lock
-            await server_state.complete_validation(filename, ValidationStatus.REJECTED)
+            # In case of error, make sure to release the current validation lock
+            await server_state.complete_validation(filename, ValidationStatus.CRASHED)
             raise e
 
     # Run validation in background without waiting for it to complete
