@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 server_state = ValidationServer()
 
 
-async def validate_file(filename: str):
+async def validate_file(filename: str, sha: str):
     """
     Simulate file validation process.
     In a real implementation, you would add your actual validation logic here.
@@ -55,18 +55,17 @@ async def post_validate(filename: str, file_data: ValidationRequest):
             detail=f"Server is busy processing {server_state.current_validation}. Please retry later.",
         )
 
-    # Start validation process in background
-    async def process_validation():
+    async def process_validation(fname: str, sha: str) -> None:
         try:
-            result = await validate_file(filename)
-            await server_state.complete_validation(filename, result)
+            result = await validate_file(fname, sha)
+            await server_state.complete_validation(fname, result)
         except Exception as e:
             # In case of error, make sure to release the current validation lock
-            await server_state.complete_validation(filename, ValidationStatus.CRASHED)
+            await server_state.complete_validation(fname, ValidationStatus.CRASHED)
             raise e
 
     # Run validation in background without waiting for it to complete
-    asyncio.create_task(process_validation())
+    asyncio.create_task(process_validation(filename, file_data.file_sha))
 
     return {"message": f"Validation started for {filename}"}
 
