@@ -16,15 +16,18 @@ app = FastAPI()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
 class ValidationStatus(Enum):
     PENDING = "pending"
     ACCEPTED = "accept"
     REJECTED = "reject"
 
+
 class ValidationState:
     def __init__(self):
         self.status: ValidationStatus = ValidationStatus.PENDING
         self.start_time: datetime = datetime.now()
+
 
 class ValidationServer:
     def __init__(self):
@@ -51,7 +54,9 @@ class ValidationServer:
             self.validation_states[filename].status = status
             self.current_validation = None
 
+
 server_state = ValidationServer()
+
 
 async def validate_file(filename: str):
     """
@@ -61,35 +66,42 @@ async def validate_file(filename: str):
     # Get validation time from app state
     validation_time = app.state.debug_validation_time
     print(f"Validation time: {validation_time}")
-    
+
     # Simulate some processing time
     await asyncio.sleep(validation_time)
-    
+
     # Simulate validation result (random for demonstration)
-    return ValidationStatus.ACCEPTED if random.random() > 0.5 else ValidationStatus.REJECTED
+    return (
+        ValidationStatus.ACCEPTED
+        if random.random() > 0.5
+        else ValidationStatus.REJECTED
+    )
+
 
 class ValidationRequest(BaseModel):
     file_sha: str
 
+
 @app.post("/validate/{filename}")
 async def start_validation(filename: str, file_data: ValidationRequest):
     # Log the file SHA
-    logger.info(f"Received validation request for {filename} with SHA: {file_data.file_sha}")
+    logger.info(
+        f"Received validation request for {filename} with SHA: {file_data.file_sha}"
+    )
 
     # Check if server is already processing a validation
     if await server_state.is_busy():
         raise HTTPException(
             status_code=429,  # Too Many Requests
-            detail=f"Server is busy processing {server_state.current_validation}. Please retry later."
+            detail=f"Server is busy processing {server_state.current_validation}. Please retry later.",
         )
-    
+
     # Try to start validation
     if not await server_state.start_validation(filename):
         raise HTTPException(
-            status_code=429,
-            detail="Server is busy. Please retry later."
+            status_code=429, detail="Server is busy. Please retry later."
         )
-    
+
     # Start validation process in background
     async def process_validation():
         try:
@@ -102,44 +114,51 @@ async def start_validation(filename: str, file_data: ValidationRequest):
 
     # Run validation in background without waiting for it to complete
     asyncio.create_task(process_validation())
-    
+
     return {"message": f"Validation started for {filename}"}
+
 
 @app.get("/status/{filename}")
 async def get_validation_status(filename: str):
     if filename not in server_state.validation_states:
         raise HTTPException(status_code=404, detail="File not found")
-    
+
     return {
         "status": server_state.validation_states[filename].status.value,
-        "is_current": filename == server_state.current_validation
+        "is_current": filename == server_state.current_validation,
     }
+
 
 @app.get("/")
 async def root():
     return {"message": "File Validation Server"}
 
+
 def main():
     """Entry point for the CLI command."""
-    parser = argparse.ArgumentParser(description='File Validation Server')
-    parser.add_argument('--debug-validation-time', 
-                       type=float, 
-                       default=5.0,
-                       help='Debug option: Set the validation sleep time in seconds (default: 5.0)')
-    parser.add_argument('--port',
-                       type=int,
-                       default=8000,
-                       help='Port to run the server on (default: 8000)')
-    
+    parser = argparse.ArgumentParser(description="File Validation Server")
+    parser.add_argument(
+        "--debug-validation-time",
+        type=float,
+        default=5.0,
+        help="Debug option: Set the validation sleep time in seconds (default: 5.0)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port to run the server on (default: 8000)",
+    )
+
     args = parser.parse_args()
-    
+
     # Store validation time in app state so it's accessible to validate_file
     app.state.debug_validation_time = args.debug_validation_time
-    
+
     # Print args table using rich
     from rich.table import Table
     from rich.console import Console
-    
+
     console = Console()
     table = Table(title="Server Configuration")
     table.add_column("Parameter", style="cyan")
@@ -149,7 +168,9 @@ def main():
     console.print(table)
 
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=args.port)
+
 
 if __name__ == "__main__":
     main()
