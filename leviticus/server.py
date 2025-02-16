@@ -6,7 +6,7 @@ import random
 import logging
 from pydantic import BaseModel
 import argparse
-from .validation_server import ValidationServer, ValidationStatus
+from leviticus.validation_server import ValidationServer, ValidationStatus
 
 app = FastAPI()
 
@@ -17,14 +17,14 @@ logger = logging.getLogger(__name__)
 server_state = ValidationServer()
 
 
-async def validate_file(filename: str, sha: str):
+async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
     """
     Simulate file validation process.
     In a real implementation, you would add your actual validation logic here.
     """
     # Get validation time from app state
     validation_time = app.state.debug_validation_time
-    print(f"Validation time: {validation_time}")
+    print(f"{filename=} {sha=} {validation_time=}")
 
     # Simulate some processing time
     await asyncio.sleep(validation_time)
@@ -61,7 +61,7 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
     async def process_validation(fname: str, sha: str) -> None:
         try:
-            result = await validate_file(fname, sha)
+            result = await debug_validate_file(fname, sha)
             await server_state.complete_validation(fname, result)
         except Exception as e:
             # In case of error, make sure to release the current validation lock
