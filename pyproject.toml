@@ -13,6 +13,13 @@ dependencies = [
     "uvicorn[standard]",
 ]
 
+[tool.uv]
+dev-dependencies = [
+    "ruff",
+    "pre-commit",
+    "pytest",
+]
+
 [project.scripts]
 leviticus = "leviticus.server:main"
 
