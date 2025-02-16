@@ -36,6 +36,15 @@ class ValidationServer:
         async with self._lock:
             return self.current_validation is not None
 
+    async def is_processed_before(self, filename: str) -> bool:
+        """Check if the file has been processed before.
+
+        Returns:
+            bool: True if the file has been processed before, False otherwise.
+        """
+        async with self._lock:
+            return filename in self.validation_states
+
     async def start_validation(self, filename: str) -> bool:
         """Start a new validation.
 

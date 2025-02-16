@@ -48,6 +48,10 @@ async def post_validate(filename: str, file_data: ValidationRequest):
         f"Received validation request for {filename} with SHA: {file_data.file_sha}"
     )
 
+    # Check if the file has been processed before
+    if await server_state.is_processed_before(filename):
+        return {"message": f"File {filename} has already been processed."}
+
     # Check if server is already processing a validation
     if not await server_state.start_validation(filename):
         raise HTTPException(
