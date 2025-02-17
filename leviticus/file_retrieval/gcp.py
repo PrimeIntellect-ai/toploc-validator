@@ -64,6 +64,25 @@ class GcpBucket:
     def push(self, file_name: str):
         self.upload_queue.put(file_name)
 
+    def pull(self, blob_name: str, destination_path: str) -> None:
+        """
+        Downloads a file from the GCP bucket to a local path.
+
+        Args:
+            blob_name: The name of the blob in the bucket to download
+            destination_path: The local path where the file should be saved
+        """
+        # Create the full blob path including folder
+        full_blob_path = os.path.join(self.destination_folder, blob_name)
+        print(
+            f"Downloading gs://{self.bucket_name}/{full_blob_path} to {destination_path}"
+        )
+
+        # Download the file
+        blob = self.bucket.blob(full_blob_path)
+        blob.download_to_filename(destination_path)
+        print(f"Successfully downloaded {full_blob_path} to {destination_path}")
+
     def __del__(self):
         if hasattr(self, "upload_queue"):
             self.upload_queue.put(None)
