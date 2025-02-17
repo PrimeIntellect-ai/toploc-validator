@@ -11,6 +11,8 @@ authors = [
 dependencies = [
     "fastapi[standard]",
     "uvicorn[standard]",
+    "toploc",
+    "torch",
 ]
 
 [project.optional-dependencies]
