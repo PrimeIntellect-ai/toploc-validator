@@ -2,18 +2,44 @@ import json
 import os
 import base64
 import threading
+import logging
+from typing import Optional
 
 from google.cloud import storage
 from google.oauth2 import service_account
 from queue import Queue
 
+logger = logging.getLogger(__name__)
+
 
 class GcpBucket:
-    def __init__(self, gcp_path: str, credentials_base64: str):
+    """
+    A class to handle file operations with Google Cloud Storage buckets.
+
+    This class provides functionality to upload and download files to/from a GCP bucket,
+    with support for asynchronous uploads using a queue-based worker thread.
+    """
+
+    def __init__(self, gcp_path: str, credentials_base64: str) -> None:
+        """
+        Initialize the GCP bucket connection.
+
+        Args:
+            gcp_path: GCS path in the format "gs://bucket-name/folder/path"
+            credentials_base64: Base64 encoded GCP service account credentials JSON
+
+        Raises:
+            ValueError: If the gcp_path format is invalid
+            json.JSONDecodeError: If credentials_base64 cannot be decoded to valid JSON
+        """
         # Parse GCS path (e.g., "gs://bucket-name/folder/path")
         path = gcp_path.replace("gs://", "")
-        self.bucket_name = path.split("/")[0]
-        self.destination_folder = "/".join(path.split("/")[1:])
+        path_parts = path.split("/")
+        if not path_parts:
+            raise ValueError("Invalid GCP path format")
+
+        self.bucket_name: str = path_parts[0]
+        self.destination_folder: str = "/".join(path_parts[1:])
 
         credentials_json = base64.b64decode(credentials_base64).decode("utf-8")
         credentials_info = json.loads(credentials_json)
@@ -21,17 +47,22 @@ class GcpBucket:
             credentials_info
         )
 
-        self.client = storage.Client(credentials=credentials)
-        self.bucket = self.client.bucket(self.bucket_name)
-        print(
-            f"Initialized GCP bucket: {self.bucket_name}, folder: {self.destination_folder}"
+        self.client: storage.Client = storage.Client(credentials=credentials)
+        self.bucket: storage.Bucket = self.client.bucket(self.bucket_name)
+        logger.info(
+            "Initialized GCP bucket: %s, folder: %s",
+            self.bucket_name,
+            self.destination_folder,
         )
 
-        self.upload_queue = Queue()
+        self.upload_queue: Queue[Optional[str]] = Queue()
+        self.worker_thread: Optional[threading.Thread] = None
         self._start_upload_worker()
 
-    def _start_upload_worker(self):
-        def worker():
+    def _start_upload_worker(self) -> None:
+        """Start a background worker thread for handling file uploads."""
+
+        def worker() -> None:
             while True:
                 file_name = self.upload_queue.get()
                 if file_name is None:
@@ -39,52 +70,82 @@ class GcpBucket:
                 try:
                     self._push(file_name=file_name)
                 except Exception as e:
-                    print(f"Error uploading {file_name}: {e}")
+                    logger.error("Error uploading %s: %s", file_name, str(e))
                 self.upload_queue.task_done()
 
         self.worker_thread = threading.Thread(target=worker, daemon=True)
         self.worker_thread.start()
 
-    def _push(self, file_name: str):
-        # Create the full destination path including folder
+    def _push(self, file_name: str) -> None:
+        """
+        Internal method to upload a file to GCP bucket.
+
+        Args:
+            file_name: Local path to the file to be uploaded
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If upload fails
+            FileNotFoundError: If the source file doesn't exist
+        """
         destination_blob_name = os.path.join(
             self.destination_folder, os.path.basename(file_name)
         )
-        print(
-            f"Uploading {file_name} to gs://{self.bucket_name}/{destination_blob_name}"
+        logger.info(
+            "Uploading %s to gs://%s/%s",
+            file_name,
+            self.bucket_name,
+            destination_blob_name,
         )
 
-        # Upload the file
         blob = self.bucket.blob(destination_blob_name)
         blob.upload_from_filename(file_name)
-        print(
-            f"Successfully uploaded {file_name} to GCP bucket {self.bucket_name}/{destination_blob_name}"
+        logger.info(
+            "Successfully uploaded %s to GCP bucket %s/%s",
+            file_name,
+            self.bucket_name,
+            destination_blob_name,
         )
 
-    def push(self, file_name: str):
+    def push(self, file_name: str) -> None:
+        """
+        Queue a file for upload to the GCP bucket.
+
+        Args:
+            file_name: Local path to the file to be uploaded
+        """
         self.upload_queue.put(file_name)
 
     def pull(self, blob_name: str, destination_path: str) -> None:
         """
-        Downloads a file from the GCP bucket to a local path.
+        Download a file from the GCP bucket to a local path.
 
         Args:
             blob_name: The name of the blob in the bucket to download
             destination_path: The local path where the file should be saved
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If download fails
+            OSError: If the destination path is invalid or not writable
         """
-        # Create the full blob path including folder
         full_blob_path = os.path.join(self.destination_folder, blob_name)
-        print(
-            f"Downloading gs://{self.bucket_name}/{full_blob_path} to {destination_path}"
+        logger.info(
+            "Downloading gs://%s/%s to %s",
+            self.bucket_name,
+            full_blob_path,
+            destination_path,
         )
 
-        # Download the file
         blob = self.bucket.blob(full_blob_path)
         blob.download_to_filename(destination_path)
-        print(f"Successfully downloaded {full_blob_path} to {destination_path}")
+        logger.info(
+            "Successfully downloaded %s to %s", full_blob_path, destination_path
+        )
 
-    def __del__(self):
+    def __del__(self) -> None:
+        """
+        Cleanup method to ensure the upload worker thread is properly terminated.
+        """
         if hasattr(self, "upload_queue"):
             self.upload_queue.put(None)
-        if hasattr(self, "worker_thread"):
+        if hasattr(self, "worker_thread") and self.worker_thread is not None:
             self.worker_thread.join()
