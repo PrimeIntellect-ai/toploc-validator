@@ -8,6 +8,7 @@ from pydantic import BaseModel
 import argparse
 from leviticus.validation_server import ValidationServer, ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
+from leviticus.validation_flow import validate_file
 
 app = FastAPI()
 
@@ -39,13 +40,6 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
     )
 
 
-async def validate_file(filename: str, sha: str) -> ValidationStatus:
-    """
-    Validate the file using the validation engine.
-    """
-    pass
-
-
 class ValidationRequest(BaseModel):
     file_sha: str
 
@@ -70,7 +64,8 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
     async def process_validation(fname: str, sha: str) -> None:
         try:
-            result = await debug_validate_file(fname, sha)
+            # result = await debug_validate_file(fname, sha)
+            result = await validate_file(validation_engine, fname, sha)
             await server_state.complete_validation(fname, result)
         except Exception as e:
             # In case of error, make sure to release the current validation lock
@@ -129,7 +124,7 @@ def main():
 
     # Initialize validation engine with model path
     global validation_engine
-    validation_engine = ValidationEngine(model_path=args.model_path)
+    validation_engine = ValidationEngine(args.model_path)
 
     # Print args table using rich
     from rich.table import Table

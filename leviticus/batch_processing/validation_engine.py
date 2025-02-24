@@ -4,6 +4,9 @@ from transformers import AutoModelForCausalLM
 from toploc.C.csrc.utils import get_fp_parts
 from leviticus.file_processing import InferenceEntry
 from statistics import mean, median
+import logging
+
+logger = logging.getLogger("ValidationEngine")
 
 DECODE_BATCH_SIZE = 32
 TOPK = 128
@@ -63,8 +66,13 @@ class ValidationEngine:
             if median(mant_errs) > MANT_MEDIAN_THRESHOLD:
                 return False, f"Mantissa error median above {MANT_MEDIAN_THRESHOLD}"
 
+        logger.info(
+            f"Exp intersection: {sum(exp_intersections)} Mantissa error mean: {mean(mant_errs):.2f} Mantissa error median: {median(mant_errs):.2f}"
+        )
         # Check logits
         logits = self.lm_head(hidden_states)
         probs = torch.softmax(logits, dim=-1)  # noqa
+        # for i, prob in zip(entry.output_ids[1:], probs):
+        #     print(i, prob[i])
 
         return True, None
