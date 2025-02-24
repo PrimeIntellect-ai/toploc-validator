@@ -1,4 +1,5 @@
 import torch
+from typing import Optional, Tuple
 from transformers import AutoModelForCausalLM
 from toploc.C.csrc.utils import get_fp_parts
 from leviticus.file_processing import InferenceEntry
@@ -15,13 +16,13 @@ class ValidationEngine:
     def __init__(self, model_name_or_path: str, **kwargs):
         self._causal_model = AutoModelForCausalLM.from_pretrained(
             model_name_or_path, **kwargs
-        )
+        ).to("cuda", dtype=torch.bfloat16)
         self.model = self._causal_model.model
         self.lm_head = self._causal_model.lm_head
 
     @torch.inference_mode()
-    def validate_entry(self, entry: InferenceEntry) -> tuple[bool, str]:
-        if (len(entry.output_ids) + DECODE_BATCH_SIZE - 1) // DECODE_BATCH_SIZE != len(
+    def validate_entry(self, entry: InferenceEntry) -> Tuple[bool, Optional[str]]:
+        if (len(entry.output_ids) + DECODE_BATCH_SIZE - 2) // DECODE_BATCH_SIZE != len(
             entry.proofs
         ):
             return False, "Output length does not match number of proofs"
@@ -31,8 +32,10 @@ class ValidationEngine:
             entry.prompt_ids + entry.output_ids[:-1],
             dtype=torch.long,
             device=self.model.device,
-        )
-        hidden_states: torch.Tensor = self.model(prefill_input)[0]
+        ).unsqueeze(0)
+        hidden_states: torch.Tensor = self.model(prefill_input)[0][
+            0, len(entry.prompt_ids) :
+        ]
 
         # Check toploc proofs
         for proof, chunk in zip(entry.proofs, hidden_states.split(DECODE_BATCH_SIZE)):
@@ -42,7 +45,7 @@ class ValidationEngine:
 
             proof_topk_values = torch.tensor(
                 [proof(i) for i in topk_indices], dtype=torch.uint16
-            ).view(dtye=torch.bfloat16)
+            ).view(dtype=torch.bfloat16)
             exps, mants = get_fp_parts(proof_topk_values)
             proof_exps, proof_mants = get_fp_parts(topk_values)
 
@@ -64,4 +67,4 @@ class ValidationEngine:
         logits = self.lm_head(hidden_states)
         probs = torch.softmax(logits, dim=-1)  # noqa
 
-        return True
+        return True, None
