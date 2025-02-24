@@ -7,6 +7,7 @@ import logging
 from pydantic import BaseModel
 import argparse
 from leviticus.validation_server import ValidationServer, ValidationStatus
+from leviticus.batch_processing.validation_engine import ValidationEngine
 
 app = FastAPI()
 
@@ -15,6 +16,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 server_state = ValidationServer()
+validation_engine = None
 
 
 async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
@@ -24,7 +26,7 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
     """
     # Get validation time from app state
     validation_time = app.state.debug_validation_time
-    print(f"{filename=} {sha=} {validation_time=}")
+    logger.info(f"{filename=} {sha=} {validation_time=}")
 
     # Simulate some processing time
     await asyncio.sleep(validation_time)
@@ -35,6 +37,13 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
         if random.random() > 0.5
         else ValidationStatus.REJECTED
     )
+
+
+async def validate_file(filename: str, sha: str) -> ValidationStatus:
+    """
+    Validate the file using the validation engine.
+    """
+    pass
 
 
 class ValidationRequest(BaseModel):
@@ -105,11 +114,22 @@ def main():
         default=8000,
         help="Port to run the server on (default: 8000)",
     )
+    parser.add_argument(
+        "--model-path",
+        type=str,
+        default="deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+        help="Path to the model to use for validation (default: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B)",
+    )
 
     args = parser.parse_args()
 
-    # Store validation time in app state so it's accessible to validate_file
+    # Store validation time and model path in app state
     app.state.debug_validation_time = args.debug_validation_time
+    app.state.model_path = args.model_path
+
+    # Initialize validation engine with model path
+    global validation_engine
+    validation_engine = ValidationEngine(model_path=args.model_path)
 
     # Print args table using rich
     from rich.table import Table
@@ -121,6 +141,7 @@ def main():
     table.add_column("Value", style="green")
     table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
     table.add_row("Port", str(args.port))
+    table.add_row("Model Path", args.model_path)
     console.print(table)
 
     import uvicorn
