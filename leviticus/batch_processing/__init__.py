@@ -1,5 +1,1 @@
-from leviticus.file_processing import InferenceEntry
-
-
-def schedule_batch(batch: list[InferenceEntry]) -> list[InferenceEntry]:
-    return batch
+from leviticus.batch_processing.validation_engine import ValidationEngine  # noqa: F401
