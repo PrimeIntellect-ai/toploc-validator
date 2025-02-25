@@ -5,15 +5,21 @@ from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.file_retrieval.gcp import GcpBucket
 from leviticus.file_processing import batch_from_jsonl
 import logging
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-GCP_PATH = "toploc-testing/run0"
-gcp_bucket = GcpBucket(
-    gcp_path=GCP_PATH, credentials_base64=os.environ["GCP_CREDENTIALS"]
-)
+gcp_bucket: Optional[GcpBucket] = None
 TMP_DIR = Path("/tmp/leviticus")
 SAMPLING_RATE = 1.0
+
+
+def initialize_gcp_bucket(gcp_path: str) -> None:
+    """Initialize the GCP bucket with the given path."""
+    global gcp_bucket
+    gcp_bucket = GcpBucket(
+        gcp_path=gcp_path, credentials_base64=os.environ["GCP_CREDENTIALS"]
+    )
 
 
 async def validate_file(
@@ -22,6 +28,9 @@ async def validate_file(
     """
     Validate the file using the validation engine.
     """
+    if gcp_bucket is None:
+        raise RuntimeError("GCP bucket not initialized")
+
     try:
         TMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -36,7 +45,6 @@ async def validate_file(
         )
 
         # Schedule batch
-        print(len(inference_entries))
 
         # Validate batch
         for entry in inference_entries:

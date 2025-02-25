@@ -6,11 +6,11 @@ import random
 import logging
 from pydantic import BaseModel
 import argparse
+from contextlib import asynccontextmanager
 from leviticus.validation_server import ValidationServer, ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import validate_file
-
-app = FastAPI()
+from leviticus.validation_flow import validate_file, TMP_DIR, initialize_gcp_bucket
+import shutil
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -18,6 +18,24 @@ logger = logging.getLogger(__name__)
 
 server_state = ValidationServer()
 validation_engine = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context manager for startup and shutdown events."""
+    # Startup
+    yield
+    # Shutdown
+    logger.info(f"Cleaning up temporary directory: {TMP_DIR}")
+    try:
+        if TMP_DIR.exists():
+            shutil.rmtree(TMP_DIR)
+            logger.info("Temporary directory cleaned up successfully")
+    except Exception as e:
+        logger.error(f"Error cleaning up temporary directory: {e}")
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
@@ -64,8 +82,11 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
     async def process_validation(fname: str, sha: str) -> None:
         try:
-            # result = await debug_validate_file(fname, sha)
-            result = await validate_file(validation_engine, fname, sha)
+            # Use debug validation if debug time is set, otherwise use real validation
+            if hasattr(app.state, "debug_validation_time"):
+                result = await debug_validate_file(fname, sha)
+            else:
+                result = await validate_file(validation_engine, fname, sha)
             await server_state.complete_validation(fname, result)
         except Exception as e:
             # In case of error, make sure to release the current validation lock
@@ -100,8 +121,8 @@ def main():
     parser.add_argument(
         "--debug-validation-time",
         type=float,
-        default=5.0,
-        help="Debug option: Set the validation sleep time in seconds (default: 5.0)",
+        default=None,
+        help="Debug option: Set the validation sleep time in seconds. If not set, uses real validation.",
     )
     parser.add_argument(
         "--port",
@@ -115,16 +136,27 @@ def main():
         default="deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
         help="Path to the model to use for validation (default: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B)",
     )
+    parser.add_argument(
+        "--gcp-path",
+        type=str,
+        default="toploc-testing/run0",
+        help="GCP bucket path for file storage (default: toploc-testing/run0)",
+    )
 
     args = parser.parse_args()
 
-    # Store validation time and model path in app state
-    app.state.debug_validation_time = args.debug_validation_time
+    # Store model path in app state
     app.state.model_path = args.model_path
 
-    # Initialize validation engine with model path
-    global validation_engine
-    validation_engine = ValidationEngine(args.model_path)
+    # Only store debug_validation_time if it was explicitly set
+    if args.debug_validation_time is not None:
+        app.state.debug_validation_time = args.debug_validation_time
+    else:
+        # Initialize GCP bucket
+        initialize_gcp_bucket(args.gcp_path)
+        # Initialize validation engine with model path
+        global validation_engine
+        validation_engine = ValidationEngine(args.model_path)
 
     # Print args table using rich
     from rich.table import Table
@@ -134,9 +166,15 @@ def main():
     table = Table(title="Server Configuration")
     table.add_column("Parameter", style="cyan")
     table.add_column("Value", style="green")
-    table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
+    table.add_row(
+        "Debug Validation Time",
+        f"{args.debug_validation_time} seconds"
+        if args.debug_validation_time
+        else "Disabled",
+    )
     table.add_row("Port", str(args.port))
     table.add_row("Model Path", args.model_path)
+    table.add_row("GCP Path", args.gcp_path)
     console.print(table)
 
     import uvicorn

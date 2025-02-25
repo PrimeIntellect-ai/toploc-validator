@@ -25,6 +25,8 @@ class ValidationEngine:
 
     @torch.inference_mode()
     def validate_entry(self, entry: InferenceEntry) -> Tuple[bool, Optional[str]]:
+        # We need to -1 because the last token has no hidden state.
+        # We also need to + DECODE_BATCH_SIZE - 1 to round up.
         if (len(entry.output_ids) + DECODE_BATCH_SIZE - 2) // DECODE_BATCH_SIZE != len(
             entry.proofs
         ):
