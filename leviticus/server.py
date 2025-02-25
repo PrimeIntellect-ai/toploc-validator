@@ -166,7 +166,12 @@ def main():
     table = Table(title="Server Configuration")
     table.add_column("Parameter", style="cyan")
     table.add_column("Value", style="green")
-    table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
+    table.add_row(
+        "Debug Validation Time",
+        f"{args.debug_validation_time} seconds"
+        if args.debug_validation_time
+        else "Disabled",
+    )
     table.add_row("Port", str(args.port))
     table.add_row("Model Path", args.model_path)
     table.add_row("GCP Path", args.gcp_path)
