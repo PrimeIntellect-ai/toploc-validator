@@ -64,8 +64,11 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
     async def process_validation(fname: str, sha: str) -> None:
         try:
-            # result = await debug_validate_file(fname, sha)
-            result = await validate_file(validation_engine, fname, sha)
+            # Use debug validation if debug time is set, otherwise use real validation
+            if hasattr(app.state, "debug_validation_time"):
+                result = await debug_validate_file(fname, sha)
+            else:
+                result = await validate_file(validation_engine, fname, sha)
             await server_state.complete_validation(fname, result)
         except Exception as e:
             # In case of error, make sure to release the current validation lock
@@ -100,8 +103,8 @@ def main():
     parser.add_argument(
         "--debug-validation-time",
         type=float,
-        default=5.0,
-        help="Debug option: Set the validation sleep time in seconds (default: 5.0)",
+        default=None,
+        help="Debug option: Set the validation sleep time in seconds. If not set, uses real validation.",
     )
     parser.add_argument(
         "--port",
@@ -118,8 +121,11 @@ def main():
 
     args = parser.parse_args()
 
-    # Store validation time and model path in app state
-    app.state.debug_validation_time = args.debug_validation_time
+    # Only store debug_validation_time if it was explicitly set
+    if args.debug_validation_time is not None:
+        app.state.debug_validation_time = args.debug_validation_time
+
+    # Store model path in app state
     app.state.model_path = args.model_path
 
     # Initialize validation engine with model path
