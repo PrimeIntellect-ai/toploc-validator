@@ -3,6 +3,8 @@ import pytest
 from toploc import ProofPoly
 from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.file_processing import InferenceEntry
+# NOTE: We arent checking the prefill for now so the prefill proofs are commented out
+# The reason is that prefix caching makes prefill hidden states inconsistent
 
 
 @pytest.fixture(scope="module")
