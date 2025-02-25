@@ -13,7 +13,7 @@ COPY leviticus/ ./leviticus/
 COPY README.md ./
 
 # Install dependencies using uv sync
-RUN uv sync
+RUN uv sync --extra gcp
 
 # Expose the port the app runs on
 EXPOSE 8000
