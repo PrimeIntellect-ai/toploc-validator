@@ -24,6 +24,15 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      
+      - name: Debug event release
+        run: |
+          echo "Release event:"
+          echo "  body: ${{ github.event.release }}"
+          echo "  tag_name: ${{ github.event.release.tag_name }}"
+          echo "  release: ${{ github.event.release.release }}"
+          echo "  prerelease: ${{ github.event.release.prerelease }}"
+          echo "  draft: ${{ github.event.release.draft }}"
           
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -32,5 +41,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_IMAGE_TARGET }}:latest
-            ${{ secrets.DOCKERHUB_IMAGE_TARGET }}:${{ github.event.release.tag_name }} 
+            ${{ secrets.DOCKERHUB_IMAGE_TARGET }}:${{ github.event.release.tag_name }}
+            ${{ github.event.release.release && format('{0}:latest', secrets.DOCKERHUB_IMAGE_TARGET) || '' }} 
