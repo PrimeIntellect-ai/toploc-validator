@@ -9,7 +9,7 @@ import argparse
 from contextlib import asynccontextmanager
 from leviticus.validation_server import ValidationServer, ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import validate_file, TMP_DIR
+from leviticus.validation_flow import validate_file, TMP_DIR, initialize_gcp_bucket
 import shutil
 
 # Set up logging
@@ -136,19 +136,27 @@ def main():
         default="deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
         help="Path to the model to use for validation (default: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B)",
     )
+    parser.add_argument(
+        "--gcp-path",
+        type=str,
+        default="toploc-testing/run0",
+        help="GCP bucket path for file storage (default: toploc-testing/run0)",
+    )
 
     args = parser.parse_args()
-
-    # Only store debug_validation_time if it was explicitly set
-    if args.debug_validation_time is not None:
-        app.state.debug_validation_time = args.debug_validation_time
 
     # Store model path in app state
     app.state.model_path = args.model_path
 
-    # Initialize validation engine with model path
-    global validation_engine
-    validation_engine = ValidationEngine(args.model_path)
+    # Only store debug_validation_time if it was explicitly set
+    if args.debug_validation_time is not None:
+        app.state.debug_validation_time = args.debug_validation_time
+    else:
+        # Initialize GCP bucket
+        initialize_gcp_bucket(args.gcp_path)
+        # Initialize validation engine with model path
+        global validation_engine
+        validation_engine = ValidationEngine(args.model_path)
 
     # Print args table using rich
     from rich.table import Table
@@ -161,6 +169,7 @@ def main():
     table.add_row("Debug Validation Time", f"{args.debug_validation_time} seconds")
     table.add_row("Port", str(args.port))
     table.add_row("Model Path", args.model_path)
+    table.add_row("GCP Path", args.gcp_path)
     console.print(table)
 
     import uvicorn
