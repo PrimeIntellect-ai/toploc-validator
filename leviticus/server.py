@@ -6,11 +6,11 @@ import random
 import logging
 from pydantic import BaseModel
 import argparse
+from contextlib import asynccontextmanager
 from leviticus.validation_server import ValidationServer, ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import validate_file
-
-app = FastAPI()
+from leviticus.validation_flow import validate_file, TMP_DIR
+import shutil
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -18,6 +18,24 @@ logger = logging.getLogger(__name__)
 
 server_state = ValidationServer()
 validation_engine = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context manager for startup and shutdown events."""
+    # Startup
+    yield
+    # Shutdown
+    logger.info(f"Cleaning up temporary directory: {TMP_DIR}")
+    try:
+        if TMP_DIR.exists():
+            shutil.rmtree(TMP_DIR)
+            logger.info("Temporary directory cleaned up successfully")
+    except Exception as e:
+        logger.error(f"Error cleaning up temporary directory: {e}")
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:

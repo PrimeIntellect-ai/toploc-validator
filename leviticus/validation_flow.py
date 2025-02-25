@@ -36,7 +36,6 @@ async def validate_file(
         )
 
         # Schedule batch
-        print(len(inference_entries))
 
         # Validate batch
         for entry in inference_entries:
