@@ -537,7 +537,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", extras = ["standard"] },
     { name = "google-cloud-storage", marker = "extra == 'gcp'" },
-    { name = "toploc", specifier = ">=0.0.3" },
+    { name = "toploc", specifier = ">=0.0.7" },
     { name = "torch" },
     { name = "transformers" },
     { name = "uvicorn", extras = ["standard"] },
@@ -1509,23 +1509,23 @@ wheels = [
 
 [[package]]
 name = "toploc"
-version = "0.0.3"
+version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
     { name = "numpy", version = "2.2.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "torch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/bc/d018c2c6db76f4dd7951a21100e66545c4dd18dbc08db9985cae6641f5d2/toploc-0.0.3.tar.gz", hash = "sha256:891f2c2bf501394104ffde6120a51f635decf1208fd9380e005a11254272d639", size = 13118 }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/5a/f99aa91fe4e184b80de77891998fdbb0b8c1b7b28c7240b5d4aef28cddb3/toploc-0.0.7.tar.gz", hash = "sha256:b5fb0592d97fe9d5acde18800c871a604ef20e985e219469a1ebfcd54b1abcc6", size = 13653 }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/dd/1a5b8cadf279e160d7a7732e5f9cbcf9883fc878f3a07a2fce98c8cf3c31/toploc-0.0.3-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:84805ab9e373f7b14427633c8b7325c241f49156ee9bf958e53551b725a3181d", size = 5341162 },
-    { url = "https://files.pythonhosted.org/packages/28/0a/20c616f4bc776cdd20ba5abc99902517abcb9d72bb9a6cfcf9a012f2ce1d/toploc-0.0.3-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:9100785d5ce479ccb62f03fa6eab9350226fc68e63f4889e5eccbcdafbf54f39", size = 5395248 },
-    { url = "https://files.pythonhosted.org/packages/24/51/25f3cdc5171a5ec6dff6bf7a5b507d526f83dc3e5454c6de6025783d8a61/toploc-0.0.3-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:36982971a9daf24a0523d033a4a20da5540c1cfdad9097f9ae6ec6f38be5070c", size = 5372950 },
-    { url = "https://files.pythonhosted.org/packages/db/4a/14cb6888fb5d30c560116533f66722bb6087e3e7a0e5fa83cf806ad791a3/toploc-0.0.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:c50445506caa1d4a1d02473a474a22d1c2331afaf789db9e68d1326bbaf06240", size = 5421396 },
-    { url = "https://files.pythonhosted.org/packages/b4/90/8c46528962d4faeca0562b5480b07d177595b1f2ec8b1388b97fc42db7d9/toploc-0.0.3-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:792b8d4f017b621661ef22e276d57bd9c52bdbdf70d902dc3c9030429c344dce", size = 5371721 },
-    { url = "https://files.pythonhosted.org/packages/79/58/9490d0ff1f02a1e544442cdffec9132b308f93c05917722a0e9aba3b2177/toploc-0.0.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:8c7750fcdcec8f8add954b987b3e9d472ef9d39339cd97c72ea13cd1540ee726", size = 5424789 },
-    { url = "https://files.pythonhosted.org/packages/51/0a/5e7c3865215b746a3a2e65bf04d8f75637c8ba49c2aac9ea2b76fe3da491/toploc-0.0.3-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:d645bfd7b762485bf8aa920711ec8d236dba9865b63f816eabd691cb42a4735d", size = 5337949 },
-    { url = "https://files.pythonhosted.org/packages/8d/b0/be82eda77e7e4aa3d94227acaea3683087a0d65fa9bed8c2b4133f81115c/toploc-0.0.3-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ea956bb9f34ecb61db55cd0767ddccee29b4636527b7e35dd07242d58ebddd91", size = 5392385 },
+    { url = "https://files.pythonhosted.org/packages/23/97/dbcdbc6cd53ae7c5c28654687dda599eaf925c18179d8e00a69b3f322b98/toploc-0.0.7-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:719f9ec1997a2d615355a6fa6fad015e217a55ed35e27ed68931b5fc26daf88e", size = 5339707 },
+    { url = "https://files.pythonhosted.org/packages/a4/d2/9034e389363620dc9c8feace157803579a9951c311a10b78d10be51d2874/toploc-0.0.7-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:a6d9e51ab4f0681e4e4271b79a2e4c64376585602c4ae31febd1c6f6c18f9811", size = 5393791 },
+    { url = "https://files.pythonhosted.org/packages/ff/76/395fb96d300a36b99c99442149cac1bc95ddce0f50f0348ffcdc23922e9d/toploc-0.0.7-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e60f67899fd2c6a1061a71b3196f930520c08802822f20f3fa2393a1685ae68b", size = 5371493 },
+    { url = "https://files.pythonhosted.org/packages/8e/e2/d5ac3a7f157f2ada7808711df5114ea50a11f8611e585796fac209f9ac49/toploc-0.0.7-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:fbc9b9fcfa3daa5fd310e7aefa2b50b5c48184c14fe092be9bc53e83ba82c6cd", size = 5419941 },
+    { url = "https://files.pythonhosted.org/packages/30/0f/3b54cb2b0df7eefa88c5271036ba92b8d56a5a82cb0c16a71cfbaf37d318/toploc-0.0.7-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:9dac5de0caf59692fea187042187ebdc0cc62e87a67c12ff1b45c396159db04a", size = 5370261 },
+    { url = "https://files.pythonhosted.org/packages/aa/8b/77eb9c9d84708e38c956165c471859b690bdb7fb8c21dec43f24cf04c41f/toploc-0.0.7-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4c4903d9c3b16a31a70060aabcb8650b334e6fc810a60a952b2a37e8aea65288", size = 5423333 },
+    { url = "https://files.pythonhosted.org/packages/4a/05/3b2471ea635109923c39340fc3ec4c6167c523f40b45779e3f9337b3783f/toploc-0.0.7-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:5f97503b7ce709b82b20e866d144613ad89f31d3e53d320a3dd8a5a91313de36", size = 5336491 },
+    { url = "https://files.pythonhosted.org/packages/4f/d2/c8caeaa6d371640d1456d1f47a904972908f734e9ea86e3178f5aa083c63/toploc-0.0.7-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:21d71ca504865887455743eb07b705de211016c129ea56c6c4e8393c08206f77", size = 5390935 },
 ]
 
 [[package]]
