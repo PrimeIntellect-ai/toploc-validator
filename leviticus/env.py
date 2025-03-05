@@ -1,12 +1,15 @@
 from typing import TYPE_CHECKING, Any, List
+from pathlib import Path
 import os
 
 if TYPE_CHECKING:
     SKIP_FILESHA_CHECK: bool = False
+    TMP_DIR: Path = Path("/tmp/leviticus")
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
+    "TMP_DIR": lambda: Path(os.getenv("TMP_DIR", "/tmp/leviticus")),
 }
 
 

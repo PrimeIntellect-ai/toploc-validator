@@ -9,7 +9,8 @@ import argparse
 from contextlib import asynccontextmanager
 from leviticus.validation_server import ValidationServer, ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import validate_file, TMP_DIR, initialize_gcp_bucket
+from leviticus.validation_flow import validate_file, initialize_gcp_bucket
+from leviticus import env
 import shutil
 
 # Set up logging
@@ -26,10 +27,10 @@ async def lifespan(app: FastAPI):
     # Startup
     yield
     # Shutdown
-    logger.info(f"Cleaning up temporary directory: {TMP_DIR}")
+    logger.info(f"Cleaning up temporary directory: {env.TMP_DIR}")
     try:
-        if TMP_DIR.exists():
-            shutil.rmtree(TMP_DIR)
+        if env.TMP_DIR.exists():
+            shutil.rmtree(env.TMP_DIR)
             logger.info("Temporary directory cleaned up successfully")
     except Exception as e:
         logger.error(f"Error cleaning up temporary directory: {e}")
@@ -142,6 +143,12 @@ def main():
         default="toploc-testing/run0",
         help="GCP bucket path for file storage (default: toploc-testing/run0)",
     )
+    parser.add_argument(
+        "--config-path",
+        type=str,
+        default=None,
+        help="Path to custom validation config file (default: use built-in config)",
+    )
 
     args = parser.parse_args()
 
@@ -154,9 +161,11 @@ def main():
     else:
         # Initialize GCP bucket
         initialize_gcp_bucket(args.gcp_path)
-        # Initialize validation engine with model path
+        # Initialize validation engine with model path and config
         global validation_engine
-        validation_engine = ValidationEngine(args.model_path)
+        validation_engine = ValidationEngine(
+            args.model_path, config_path=args.config_path
+        )
 
     # Print args table using rich
     from rich.table import Table
