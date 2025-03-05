@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 from toploc.utils import sha256sum
 from leviticus import env
 from leviticus.validation_server import ValidationStatus
@@ -12,7 +11,6 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 gcp_bucket: Optional[GcpBucket] = None
-TMP_DIR = Path("/tmp/leviticus")
 SAMPLING_RATE = 1.0
 
 
@@ -34,14 +32,14 @@ async def validate_file(
         raise RuntimeError("GCP bucket not initialized")
 
     try:
-        TMP_DIR.mkdir(parents=True, exist_ok=True)
+        env.TMP_DIR.mkdir(parents=True, exist_ok=True)
 
         # Retrieve file
-        gcp_bucket.pull(filename, TMP_DIR / filename)
+        gcp_bucket.pull(filename, env.TMP_DIR / filename)
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:
-            sha_from_file = sha256sum(TMP_DIR / filename)
+            sha_from_file = sha256sum(env.TMP_DIR / filename)
             if sha_from_file != sha:
                 logger.info(
                     f"File {filename} has sha {sha_from_file}, but {sha} was given"
@@ -50,7 +48,7 @@ async def validate_file(
 
         # Get InferenceEntries
         inference_entries = batch_from_jsonl(
-            TMP_DIR / filename, sampling_rate=SAMPLING_RATE
+            env.TMP_DIR / filename, sampling_rate=SAMPLING_RATE
         )
 
         # Schedule batch
@@ -68,6 +66,6 @@ async def validate_file(
         return ValidationStatus.CRASHED
     finally:
         try:
-            os.remove(TMP_DIR / filename)
+            os.remove(env.TMP_DIR / filename)
         except Exception:
             pass
