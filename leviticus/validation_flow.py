@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+from toploc.utils import sha256sum
+from leviticus import env
 from leviticus.validation_server import ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.file_retrieval.gcp import GcpBucket
@@ -38,6 +40,13 @@ async def validate_file(
         gcp_bucket.pull(filename, TMP_DIR / filename)
 
         # Validate file
+        if not env.SKIP_FILESHA_CHECK:
+            sha_from_file = sha256sum(TMP_DIR / filename)
+            if sha_from_file != sha:
+                logger.info(
+                    f"File {filename} has sha {sha_from_file}, but {sha} was given"
+                )
+                return ValidationStatus.REJECTED
 
         # Get InferenceEntries
         inference_entries = batch_from_jsonl(
