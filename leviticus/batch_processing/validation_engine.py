@@ -62,9 +62,7 @@ def _validation_worker(
     while True:
         try:
             entry = input_queue.get()
-            import time
 
-            time.sleep(2)
             if entry is None:  # Shutdown signal
                 break
 
