@@ -54,7 +54,7 @@ async def validate_file(
 
         # Validate batch
         for entry in inference_entries:
-            validity, message = engine.validate_entry(entry)
+            validity, message = await engine.validate_entry(entry)
             if not validity:
                 logger.info(f"Rejecting file {filename} because of {message}")
                 return ValidationStatus.REJECTED
