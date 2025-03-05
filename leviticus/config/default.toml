@@ -4,3 +4,4 @@ topk = 128
 exp_mismatch_threshold = 38
 mant_mean_threshold = 10
 mant_median_threshold = 8 
+sampling_rate = 1.0

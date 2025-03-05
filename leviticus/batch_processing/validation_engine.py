@@ -22,6 +22,7 @@ class ValidationConfig:
     exp_mismatch_threshold: int = 38
     mant_mean_threshold: int = 10
     mant_median_threshold: int = 8
+    sampling_rate: float = 1.0
 
     @classmethod
     def from_toml(cls, config_path: Optional[str] = None) -> "ValidationConfig":
@@ -103,6 +104,8 @@ class ValidationEngine:
                     f"Mantissa error median above {self.config.mant_median_threshold}",
                 )
 
+        # Note (Jack): This is actually just the last one.
+        # Printing all of them is too verbose.
         logger.info(
             f"Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
         )

@@ -11,7 +11,6 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 gcp_bucket: Optional[GcpBucket] = None
-SAMPLING_RATE = 1.0
 
 
 def initialize_gcp_bucket(gcp_path: str) -> None:
@@ -48,7 +47,7 @@ async def validate_file(
 
         # Get InferenceEntries
         inference_entries = batch_from_jsonl(
-            env.TMP_DIR / filename, sampling_rate=SAMPLING_RATE
+            env.TMP_DIR / filename, sampling_rate=engine.config.sampling_rate
         )
 
         # Schedule batch
