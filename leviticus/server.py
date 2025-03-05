@@ -7,7 +7,11 @@ import logging
 from pydantic import BaseModel
 import argparse
 from contextlib import asynccontextmanager
-from leviticus.validation_server import ValidationServer, ValidationStatus
+from leviticus.validation_server import (
+    ValidationServer,
+    ValidationStatus,
+    ValidationArgs,
+)
 from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.validation_flow import validate_file, initialize_gcp_bucket
 from leviticus import env
@@ -59,6 +63,26 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
     )
 
 
+async def process_validation(fname: str, sha: str) -> None:
+    try:
+        # Use debug validation if debug time is set, otherwise use real validation
+        if hasattr(app.state, "debug_validation_time"):
+            result = await debug_validate_file(fname, sha)
+        else:
+            result = await validate_file(validation_engine, fname, sha)
+        await server_state.complete_validation(fname, result)
+    except Exception:
+        # In case of error, make sure to release the current validation lock
+        await server_state.complete_validation(fname, ValidationStatus.CRASHED)
+        # raise e
+
+    if await server_state.queue_size() > 0:
+        request = await server_state.get_next_validation()
+        logger.info(f"Starting validation for {request.filename}")
+        await server_state.start_validation(request.filename)
+        asyncio.create_task(process_validation(request.filename, request.sha))
+
+
 class ValidationRequest(BaseModel):
     file_sha: str
 
@@ -76,23 +100,8 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
     # Check if server is already processing a validation
     if not await server_state.start_validation(filename):
-        raise HTTPException(
-            status_code=429,  # Too Many Requests
-            detail=f"Server is busy processing {server_state.current_validation}. Please retry later.",
-        )
-
-    async def process_validation(fname: str, sha: str) -> None:
-        try:
-            # Use debug validation if debug time is set, otherwise use real validation
-            if hasattr(app.state, "debug_validation_time"):
-                result = await debug_validate_file(fname, sha)
-            else:
-                result = await validate_file(validation_engine, fname, sha)
-            await server_state.complete_validation(fname, result)
-        except Exception as e:
-            # In case of error, make sure to release the current validation lock
-            await server_state.complete_validation(fname, ValidationStatus.CRASHED)
-            raise e
+        await server_state.add_to_queue(ValidationArgs(filename, file_data.file_sha))
+        return {"message": f"{filename} added to queue"}
 
     # Run validation in background without waiting for it to complete
     asyncio.create_task(process_validation(filename, file_data.file_sha))
