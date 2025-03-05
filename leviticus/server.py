@@ -95,10 +95,19 @@ async def post_validate(filename: str, file_data: ValidationRequest):
     )
 
     # Check if the file has been processed before
-    if await server_state.is_processed_before(filename):
-        return {"message": f"File {filename} has already been processed."}
+    if not env.DISABLE_CACHING and await server_state.is_processed_before(filename):
+        if server_state.validation_states[filename].status in [
+            ValidationStatus.ACCEPTED,
+            ValidationStatus.PENDING,
+        ]:
+            return {"message": f"File {filename} has already been processed."}
+        else:
+            logger.info(
+                f"File {filename} has been seen but had status {server_state.validation_states[filename].status.name}"
+            )
 
     # Check if server is already processing a validation
+    # If so, we queue the request
     if not await server_state.start_validation(filename):
         await server_state.add_to_queue(ValidationArgs(filename, file_data.file_sha))
         return {"message": f"{filename} added to queue"}
