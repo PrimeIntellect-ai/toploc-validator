@@ -1,8 +1,9 @@
 import math
 import random
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from toploc import ProofPoly
+import uuid
 
 TOPK = 128
 PROOF_LENGTH = len(ProofPoly.null(TOPK).to_base64())
@@ -13,6 +14,7 @@ class InferenceEntry:
     prompt_ids: list[int]
     output_ids: list[int]
     proofs: list[ProofPoly]
+    rid: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
 def batch_from_jsonl(

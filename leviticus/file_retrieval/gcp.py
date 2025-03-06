@@ -138,9 +138,6 @@ class GcpBucket:
             destination_path,
         )
 
-        import time
-
-        time.sleep(10)
         blob = self.bucket.blob(full_blob_path)
         blob.download_to_filename(destination_path)
         logger.info(
