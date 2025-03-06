@@ -1,5 +1,5 @@
 import torch
-from typing import Optional, Tuple, TYPE_CHECKING
+from typing import Optional, Tuple, TYPE_CHECKING, Dict
 from dataclasses import dataclass
 from pathlib import Path
 import tomllib
@@ -11,6 +11,7 @@ import multiprocessing as mp
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
+    from multiprocessing.synchronize import Event
     from leviticus.file_processing import InferenceEntry
 
 logger = logging.getLogger("ValidationEngine")
@@ -51,7 +52,8 @@ def _validation_worker(
     model_name: str,
     config: ValidationConfig,
     input_queue: "Queue[Optional[InferenceEntry]]",
-    output_queue: "Queue[Tuple[bool, Optional[str]]]",
+    rid_to_output: Dict[str, Tuple[bool, Optional[str]]],
+    rid_to_event: "Dict[str, Event]",
     **kwargs,
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
@@ -62,10 +64,6 @@ def _validation_worker(
     while True:
         try:
             entry = input_queue.get()
-            import time
-
-            time.sleep(2)
-
             if entry is None:  # Shutdown signal
                 break
 
@@ -75,9 +73,11 @@ def _validation_worker(
                 if (
                     len(entry.output_ids) + config.decode_batch_size - 2
                 ) // config.decode_batch_size != len(entry.proofs):
-                    output_queue.put(
-                        (False, "Output length does not match number of proofs")
+                    rid_to_output[entry.rid] = (
+                        False,
+                        "Output length does not match number of proofs",
                     )
+                    rid_to_event[entry.rid].set()
                     continue
 
                 # Prefill
@@ -101,28 +101,25 @@ def _validation_worker(
                 # Check toploc proofs
                 for result in results:
                     if result.exp_mismatches > config.exp_mismatch_threshold:
-                        output_queue.put(
-                            (
-                                False,
-                                f"Exp mismatch above {config.exp_mismatch_threshold}",
-                            )
+                        rid_to_output[entry.rid] = (
+                            False,
+                            f"Exp mismatch above {config.exp_mismatch_threshold}",
                         )
+                        rid_to_event[entry.rid].set()
                         break
                     if result.mant_err_mean > config.mant_mean_threshold:
-                        output_queue.put(
-                            (
-                                False,
-                                f"Mantissa error mean above {config.mant_mean_threshold}",
-                            )
+                        rid_to_output[entry.rid] = (
+                            False,
+                            f"Mantissa error mean above {config.mant_mean_threshold}",
                         )
+                        rid_to_event[entry.rid].set()
                         break
                     if result.mant_err_median > config.mant_median_threshold:
-                        output_queue.put(
-                            (
-                                False,
-                                f"Mantissa error median above {config.mant_median_threshold}",
-                            )
+                        rid_to_output[entry.rid] = (
+                            False,
+                            f"Mantissa error median above {config.mant_median_threshold}",
                         )
+                        rid_to_event[entry.rid].set()
                         break
                 else:
                     logger.info(
@@ -132,10 +129,15 @@ def _validation_worker(
                     # Check logits
                     logits = model.lm_head(hidden_states)
                     probs = torch.softmax(logits, dim=-1)  # noqa
-                    output_queue.put((True, None))
+                    rid_to_output[entry.rid] = (True, None)
+                    rid_to_event[entry.rid].set()
 
         except Exception as e:
-            output_queue.put((False, f"Validation error: {str(e)}"))
+            rid_to_output[entry.rid] = (
+                False,
+                f"Validation error: {str(e)}",
+            )
+            rid_to_event[entry.rid].set()
 
 
 # This is essentially a wrapper around the validation worker process to make validate_entry awaitable by the main event loop.
@@ -150,8 +152,10 @@ class ValidationEngine:
             config_path: Optional path to custom config file. If None, uses default config.
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_pretrained()
         """
+        self.manager = mp.Manager()
         self.input_queue: "Queue[Optional[InferenceEntry]]" = mp.Queue()
-        self.output_queue: "Queue[Tuple[bool, Optional[str]]]" = mp.Queue()
+        self.rid_to_output: Dict[str, Tuple[bool, Optional[str]]] = self.manager.dict()
+        self.rid_to_event: "Dict[str, Event]" = self.manager.dict()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.model_kwargs = kwargs
@@ -165,7 +169,8 @@ class ValidationEngine:
                 self.model_name_or_path,
                 self.config,
                 self.input_queue,
-                self.output_queue,
+                self.rid_to_output,
+                self.rid_to_event,
             ),
             kwargs=self.model_kwargs,
         )
@@ -184,9 +189,13 @@ class ValidationEngine:
         """
         loop = asyncio.get_event_loop()
         # Send entry to worker process
+        self.rid_to_event[entry.rid] = self.manager.Event()
         await loop.run_in_executor(None, self.input_queue.put, entry)
         # Get result from worker process
-        result = await loop.run_in_executor(None, self.output_queue.get)
+        await loop.run_in_executor(None, self.rid_to_event[entry.rid].wait)
+        result = self.rid_to_output[entry.rid]
+        del self.rid_to_event[entry.rid]
+        del self.rid_to_output[entry.rid]
         return result
 
     def stop(self):
