@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from leviticus.validation_server import (
     ValidationServer,
     ValidationStatus,
-    ValidationArgs,
 )
 from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.validation_flow import validate_file, initialize_gcp_bucket
@@ -64,6 +63,7 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
 
 
 async def process_validation(fname: str, sha: str) -> None:
+    await server_state.start_validation(fname)
     try:
         # Use debug validation if debug time is set, otherwise use real validation
         if hasattr(app.state, "debug_validation_time"):
@@ -71,16 +71,10 @@ async def process_validation(fname: str, sha: str) -> None:
         else:
             result = await validate_file(validation_engine, fname, sha)
         await server_state.complete_validation(fname, result)
-    except Exception:
+    except Exception as e:
         # In case of error, make sure to release the current validation lock
         await server_state.complete_validation(fname, ValidationStatus.CRASHED)
-        # raise e
-
-    if await server_state.queue_size() > 0:
-        request = await server_state.get_next_validation()
-        logger.info(f"Starting validation for {request.filename}")
-        await server_state.start_validation(request.filename)
-        asyncio.create_task(process_validation(request.filename, request.sha))
+        logger.error(f"Error validating {fname}: {e}")
 
 
 class ValidationRequest(BaseModel):
@@ -106,12 +100,6 @@ async def post_validate(filename: str, file_data: ValidationRequest):
                 f"File {filename} has been seen but had status {server_state.validation_states[filename].status.name}"
             )
 
-    # Check if server is already processing a validation
-    # If so, we queue the request
-    if not await server_state.start_validation(filename):
-        await server_state.add_to_queue(ValidationArgs(filename, file_data.file_sha))
-        return {"message": f"{filename} added to queue"}
-
     # Run validation in background without waiting for it to complete
     asyncio.create_task(process_validation(filename, file_data.file_sha))
 
@@ -125,7 +113,8 @@ async def get_validation_status(filename: str):
 
     return {
         "status": server_state.validation_states[filename].status.value,
-        "is_current": filename == server_state.current_validation,
+        "is_current": server_state.validation_states[filename].status
+        == ValidationStatus.PENDING,
     }
 
 
