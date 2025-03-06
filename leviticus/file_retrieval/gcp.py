@@ -4,6 +4,8 @@ import base64
 import threading
 import logging
 from typing import Optional
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 from google.cloud import storage
 from google.oauth2 import service_account
@@ -58,6 +60,7 @@ class GcpBucket:
         self.upload_queue: Queue[Optional[str]] = Queue()
         self.worker_thread: Optional[threading.Thread] = None
         self._start_upload_worker()
+        self.thread_pool: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=4)
 
     def _start_upload_worker(self) -> None:
         """Start a background worker thread for handling file uploads."""
@@ -141,11 +144,30 @@ class GcpBucket:
             "Successfully downloaded %s to %s", full_blob_path, destination_path
         )
 
+    async def pull_async(self, blob_name: str, destination_path: str) -> None:
+        """
+        Asynchronously download a file from the GCP bucket to a local path.
+
+        Args:
+            blob_name: The name of the blob in the bucket to download
+            destination_path: The local path where the file should be saved
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If download fails
+            OSError: If the destination path is invalid or not writable
+        """
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(
+            self.thread_pool, self.pull, blob_name, destination_path
+        )
+
     def __del__(self) -> None:
         """
-        Cleanup method to ensure the upload worker thread is properly terminated.
+        Cleanup method to ensure the upload worker thread and thread pool are properly terminated.
         """
         if hasattr(self, "upload_queue"):
             self.upload_queue.put(None)
         if hasattr(self, "worker_thread") and self.worker_thread is not None:
             self.worker_thread.join()
+        if hasattr(self, "thread_pool"):
+            self.thread_pool.shutdown(wait=True)
