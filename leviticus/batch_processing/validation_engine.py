@@ -1,15 +1,17 @@
 import torch
-from typing import Optional, Tuple
+from typing import Optional, Tuple, TYPE_CHECKING
 from dataclasses import dataclass
 from pathlib import Path
 import tomllib
 from transformers import AutoModelForCausalLM
 from toploc import verify_proofs
-from leviticus.file_processing import InferenceEntry
 import logging
 import asyncio
 import multiprocessing as mp
-from multiprocessing import Process, Queue
+
+if TYPE_CHECKING:
+    from multiprocessing import Queue
+    from leviticus.file_processing import InferenceEntry
 
 logger = logging.getLogger("ValidationEngine")
 
@@ -48,8 +50,8 @@ class ValidationConfig:
 def _validation_worker(
     model_name: str,
     config: ValidationConfig,
-    input_queue: Queue[Optional[InferenceEntry]],
-    output_queue: Queue[Tuple[bool, Optional[str]]],
+    input_queue: "Queue[Optional[InferenceEntry]]",
+    output_queue: "Queue[Tuple[bool, Optional[str]]]",
     **kwargs,
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
@@ -60,6 +62,9 @@ def _validation_worker(
     while True:
         try:
             entry = input_queue.get()
+            import time
+
+            time.sleep(2)
 
             if entry is None:  # Shutdown signal
                 break
@@ -145,8 +150,8 @@ class ValidationEngine:
             config_path: Optional path to custom config file. If None, uses default config.
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_pretrained()
         """
-        self.input_queue: Queue[Optional[InferenceEntry]] = mp.Queue()
-        self.output_queue: Queue[Tuple[bool, Optional[str]]] = mp.Queue()
+        self.input_queue: "Queue[Optional[InferenceEntry]]" = mp.Queue()
+        self.output_queue: "Queue[Tuple[bool, Optional[str]]]" = mp.Queue()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.model_kwargs = kwargs
@@ -154,7 +159,7 @@ class ValidationEngine:
 
     def start(self):
         # Start the worker process
-        self.worker = Process(
+        self.worker = mp.Process(
             target=_validation_worker,
             args=(
                 self.model_name_or_path,
@@ -166,7 +171,9 @@ class ValidationEngine:
         )
         self.worker.start()
 
-    async def validate_entry(self, entry: InferenceEntry) -> Tuple[bool, Optional[str]]:
+    async def validate_entry(
+        self, entry: "InferenceEntry"
+    ) -> Tuple[bool, Optional[str]]:
         """Validate an inference entry asynchronously.
 
         Args:
