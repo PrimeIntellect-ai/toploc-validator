@@ -12,7 +12,8 @@ def validation_engine() -> ValidationEngine:
     return ValidationEngine("deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B")
 
 
-def test_validate_entry_success(validation_engine: ValidationEngine) -> None:
+@pytest.mark.asyncio
+async def test_validate_entry_success(validation_engine: ValidationEngine) -> None:
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
         output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
@@ -25,7 +26,7 @@ def test_validate_entry_success(validation_engine: ValidationEngine) -> None:
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert is_valid
     assert message is None
 
@@ -41,7 +42,7 @@ def test_validate_entry_success(validation_engine: ValidationEngine) -> None:
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert is_valid
     assert message is None
 
@@ -58,12 +59,13 @@ def test_validate_entry_success(validation_engine: ValidationEngine) -> None:
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert is_valid
     assert message is None
 
 
-def test_validate_entry_length_mismatch(validation_engine: ValidationEngine) -> None:
+@pytest.mark.asyncio
+async def test_validate_entry_length_mismatch(validation_engine: ValidationEngine) -> None:
     # Create entry with incorrect number of proofs
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
@@ -77,7 +79,7 @@ def test_validate_entry_length_mismatch(validation_engine: ValidationEngine) -> 
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert not is_valid
     assert message == "Output length does not match number of proofs"
 
@@ -91,7 +93,7 @@ def test_validate_entry_length_mismatch(validation_engine: ValidationEngine) -> 
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert not is_valid
     assert message == "Output length does not match number of proofs"
 
@@ -101,12 +103,13 @@ def test_validate_entry_length_mismatch(validation_engine: ValidationEngine) -> 
         proofs=[],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert not is_valid
     assert message == "Output length does not match number of proofs"
 
 
-def test_validate_entry_exp_intersection_failure(
+@pytest.mark.asyncio
+async def test_validate_entry_exp_intersection_failure(
     validation_engine: ValidationEngine,
 ) -> None:
     entry = InferenceEntry(
@@ -121,13 +124,13 @@ def test_validate_entry_exp_intersection_failure(
         ],
     )
 
-    is_valid, message = validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entry(entry)
     assert not is_valid
-    assert message.startswith("Exp intersection below")
+    assert message.startswith("Exp mismatch above")
 
 
 @pytest.mark.skip(reason="This test is not implemented yet")
-def test_validate_entry_mantissa_mean_failure(
+async def test_validate_entry_mantissa_mean_failure(
     validation_engine: ValidationEngine,
 ) -> None:
     pass
