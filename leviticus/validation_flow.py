@@ -34,7 +34,7 @@ async def validate_file(
         env.TMP_DIR.mkdir(parents=True, exist_ok=True)
 
         # Retrieve file
-        gcp_bucket.pull(filename, env.TMP_DIR / filename)
+        await gcp_bucket.pull_async(filename, env.TMP_DIR / filename)
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:
