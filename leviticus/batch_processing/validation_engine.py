@@ -47,17 +47,15 @@ class ValidationConfig:
 
 def _validation_worker(
     model_name: str,
-    config_path: Optional[str],
-    input_queue: Queue,
-    output_queue: Queue,
+    config: ValidationConfig,
+    input_queue: Queue[Optional[InferenceEntry]],
+    output_queue: Queue[Tuple[bool, Optional[str]]],
     **kwargs,
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
-    # Initialize model once
     model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs).to(
         "cuda", dtype=torch.bfloat16
     )
-    config = ValidationConfig.from_toml(config_path)
 
     while True:
         try:
@@ -68,6 +66,7 @@ def _validation_worker(
 
             with torch.inference_mode():
                 # We need to -1 because the last token has no hidden state.
+                # We also need to + decode_batch_size - 1 to round up.
                 if (
                     len(entry.output_ids) + config.decode_batch_size - 2
                 ) // config.decode_batch_size != len(entry.proofs):
@@ -122,7 +121,7 @@ def _validation_worker(
                         break
                 else:
                     logger.info(
-                        f"Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
+                        f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                     )
 
                     # Check logits
@@ -134,6 +133,7 @@ def _validation_worker(
             output_queue.put((False, f"Validation error: {str(e)}"))
 
 
+# This is essentially a wrapper around the validation worker process to make validate_entry awaitable by the main event loop.
 class ValidationEngine:
     def __init__(
         self, model_name_or_path: str, config_path: Optional[str] = None, **kwargs
@@ -145,15 +145,24 @@ class ValidationEngine:
             config_path: Optional path to custom config file. If None, uses default config.
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_pretrained()
         """
-        self.input_queue: Queue = mp.Queue()
-        self.output_queue: Queue = mp.Queue()
+        self.input_queue: Queue[Optional[InferenceEntry]] = mp.Queue()
+        self.output_queue: Queue[Tuple[bool, Optional[str]]] = mp.Queue()
         self.config = ValidationConfig.from_toml(config_path)
+        self.model_name_or_path = model_name_or_path
+        self.model_kwargs = kwargs
+        self.start()
 
+    def start(self):
         # Start the worker process
         self.worker = Process(
             target=_validation_worker,
-            args=(model_name_or_path, config_path, self.input_queue, self.output_queue),
-            kwargs=kwargs,
+            args=(
+                self.model_name_or_path,
+                self.config,
+                self.input_queue,
+                self.output_queue,
+            ),
+            kwargs=self.model_kwargs,
         )
         self.worker.start()
 
@@ -173,8 +182,13 @@ class ValidationEngine:
         result = await loop.run_in_executor(None, self.output_queue.get)
         return result
 
+    def stop(self):
+        self.input_queue.put(None)
+        self.worker.join()
+        self.worker = None
+
     def __del__(self):
         """Cleanup worker process on deletion."""
-        if hasattr(self, "worker"):
+        if hasattr(self, "worker") and self.worker is not None:
             self.input_queue.put(None)  # Send shutdown signal
             self.worker.join()
