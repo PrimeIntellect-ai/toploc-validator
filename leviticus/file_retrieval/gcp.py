@@ -167,6 +167,46 @@ class GcpBucket:
             self.thread_pool, self.pull, blob_name, destination_path
         )
 
+    def delete(self, blob_name: str) -> None:
+        """
+        Delete a file from the GCP bucket.
+
+        Args:
+            blob_name: The name of the blob in the bucket to delete
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If deletion fails
+            storage.exceptions.NotFound: If the blob doesn't exist
+        """
+        full_blob_path = os.path.join(self.destination_folder, blob_name)
+        logger.info(
+            "Deleting gs://%s/%s",
+            self.bucket_name,
+            full_blob_path,
+        )
+
+        blob = self.bucket.blob(full_blob_path)
+        blob.delete()
+        logger.info(
+            "Successfully deleted %s from bucket %s",
+            full_blob_path,
+            self.bucket_name,
+        )
+
+    async def delete_async(self, blob_name: str) -> None:
+        """
+        Asynchronously delete a file from the GCP bucket.
+
+        Args:
+            blob_name: The name of the blob in the bucket to delete
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If deletion fails
+            storage.exceptions.NotFound: If the blob doesn't exist
+        """
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(self.thread_pool, self.delete, blob_name)
+
     def __del__(self) -> None:
         """
         Cleanup method to ensure the upload worker thread and thread pool are properly terminated.
