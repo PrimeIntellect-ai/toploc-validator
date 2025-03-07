@@ -12,7 +12,11 @@ from leviticus.validation_server import (
     ValidationStatus,
 )
 from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import validate_file, initialize_gcp_bucket
+from leviticus.validation_flow import (
+    validate_file,
+    initialize_gcp_bucket,
+    delete_accepted_flag,
+)
 from leviticus import env
 import shutil
 
@@ -104,6 +108,14 @@ async def post_validate(filename: str, file_data: ValidationRequest):
     asyncio.create_task(process_validation(filename, file_data.file_sha))
 
     return {"message": f"Validation started for {filename}"}
+
+
+@app.post("/invalidate/{filename}")
+async def invalidate_file(filename: str):
+    if await delete_accepted_flag(filename):
+        return {"message": f"Invalidated {filename}"}
+    else:
+        return {"message": f"{filename} wasn't accepted"}
 
 
 @app.get("/status/{filename}")
