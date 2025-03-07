@@ -21,6 +21,14 @@ def initialize_gcp_bucket(gcp_path: str) -> None:
     )
 
 
+def set_accepted_flag(filename: str) -> None:
+    """Set the accepted flag for the given filename."""
+    # Right now we just push a flag file to the bucket
+    with open(env.TMP_DIR / f"{filename}.accepted", "w") as f:
+        f.write("")
+    gcp_bucket.push(env.TMP_DIR / f"{filename}.accepted", f"accepted/{filename}")
+
+
 async def validate_file(
     engine: ValidationEngine, filename: str, sha: str
 ) -> ValidationStatus:
@@ -59,6 +67,7 @@ async def validate_file(
                 logger.info(f"Rejecting file {filename} because of {message}")
                 return ValidationStatus.REJECTED
 
+        set_accepted_flag(filename)
         return ValidationStatus.ACCEPTED
     except Exception as e:
         logger.error(f"Error validating file {filename}: {e}")
