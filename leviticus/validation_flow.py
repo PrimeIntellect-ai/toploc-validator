@@ -7,6 +7,7 @@ from leviticus.file_retrieval.gcp import GcpBucket
 from leviticus.file_processing import batch_from_jsonl
 import logging
 from typing import Optional
+from google.api_core.exceptions import NotFound
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,23 @@ def initialize_gcp_bucket(gcp_path: str) -> None:
     gcp_bucket = GcpBucket(
         gcp_path=gcp_path, credentials_base64=os.environ["GCP_CREDENTIALS"]
     )
+
+
+def set_accepted_flag(filename: str) -> None:
+    """Set the accepted flag for the given filename."""
+    # Right now we just push a flag file to the bucket
+    with open(env.TMP_DIR / f"{filename}.accepted", "w") as f:
+        f.write("")
+    gcp_bucket.push(env.TMP_DIR / f"{filename}.accepted", f"accepted/{filename}")
+
+
+async def delete_accepted_flag(filename: str) -> bool:
+    """Delete the accepted flag for the given filename."""
+    try:
+        gcp_bucket.delete(f"accepted/{filename}")
+        return True
+    except NotFound:
+        return False
 
 
 async def validate_file(
@@ -59,6 +77,7 @@ async def validate_file(
                 logger.info(f"Rejecting file {filename} because of {message}")
                 return ValidationStatus.REJECTED
 
+        set_accepted_flag(filename)
         return ValidationStatus.ACCEPTED
     except Exception as e:
         logger.error(f"Error validating file {filename}: {e}")

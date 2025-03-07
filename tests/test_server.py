@@ -59,6 +59,37 @@ def test_multiple_concurrent_validations():
     assert status2.json()["status"] == "reject"
     assert status3.json()["status"] == "accept"
 
+    # Invalidate the file
+    response = requests.post(
+        f"{HOST}/invalidate/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl"
+    )
+    assert response.status_code == 200
+    assert response.json()["message"].startswith("Invalidated")
+
+    response = requests.post(
+        f"{HOST}/invalidate/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl"
+    )
+    assert response.status_code == 200
+    assert not response.json()["message"].startswith("Invalidated")
+
+    response = requests.post(
+        f"{HOST}/invalidate/out_18801962-5b97-421c-899e-b3b586498528.jsonl"
+    )
+    assert response.status_code == 200
+    assert not response.json()["message"].startswith("Invalidated")
+
+    response = requests.post(
+        f"{HOST}/invalidate/out_f1871375-25f4-4ef3-bc4a-52fb8e1320da.jsonl"
+    )
+    assert response.status_code == 200
+    assert response.json()["message"].startswith("Invalidated")
+
+    response = requests.post(
+        f"{HOST}/invalidate/out_f1871375-25f4-4ef3-bc4a-52fb8e1320da.jsonl"
+    )
+    assert response.status_code == 200
+    assert not response.json()["message"].startswith("Invalidated")
+
 
 def test_missing_file_sha():
     response = requests.post(

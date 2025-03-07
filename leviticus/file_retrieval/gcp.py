@@ -67,56 +67,62 @@ class GcpBucket:
 
         def worker() -> None:
             while True:
-                file_name = self.upload_queue.get()
-                if file_name is None:
+                item = self.upload_queue.get()
+                if item is None:
                     break
                 try:
-                    self._push(file_name=file_name)
+                    local_filename, remote_filename = item
+                    self._push(
+                        local_filename=local_filename, remote_filename=remote_filename
+                    )
                 except Exception as e:
-                    logger.error("Error uploading %s: %s", file_name, str(e))
+                    logger.error("Error uploading %s: %s", local_filename, str(e))
                 self.upload_queue.task_done()
 
         self.worker_thread = threading.Thread(target=worker, daemon=True)
         self.worker_thread.start()
 
-    def _push(self, file_name: str) -> None:
+    def _push(self, local_filename: str, remote_filename: str) -> None:
         """
         Internal method to upload a file to GCP bucket.
 
         Args:
-            file_name: Local path to the file to be uploaded
+            local_filename: Local path to the file to be uploaded
+            remote_filename: Desired name of the file in the GCP bucket
 
         Raises:
             storage.exceptions.GoogleCloudError: If upload fails
             FileNotFoundError: If the source file doesn't exist
         """
-        destination_blob_name = os.path.join(
-            self.destination_folder, os.path.basename(file_name)
-        )
+        destination_blob_name = os.path.join(self.destination_folder, remote_filename)
         logger.info(
             "Uploading %s to gs://%s/%s",
-            file_name,
+            local_filename,
             self.bucket_name,
             destination_blob_name,
         )
 
         blob = self.bucket.blob(destination_blob_name)
-        blob.upload_from_filename(file_name)
+        blob.upload_from_filename(local_filename)
         logger.info(
             "Successfully uploaded %s to GCP bucket %s/%s",
-            file_name,
+            local_filename,
             self.bucket_name,
             destination_blob_name,
         )
 
-    def push(self, file_name: str) -> None:
+    def push(self, local_filename: str, remote_filename: str | None = None) -> None:
         """
         Queue a file for upload to the GCP bucket.
 
         Args:
-            file_name: Local path to the file to be uploaded
+            local_filename: Local path to the file to be uploaded
+            remote_filename: Optional name to use for the file in the bucket.
+                           If not provided, uses the basename of local_filename
         """
-        self.upload_queue.put(file_name)
+        if remote_filename is None:
+            remote_filename = os.path.basename(local_filename)
+        self.upload_queue.put((local_filename, remote_filename))
 
     def pull(self, blob_name: str, destination_path: str) -> None:
         """
@@ -160,6 +166,46 @@ class GcpBucket:
         await loop.run_in_executor(
             self.thread_pool, self.pull, blob_name, destination_path
         )
+
+    def delete(self, blob_name: str) -> None:
+        """
+        Delete a file from the GCP bucket.
+
+        Args:
+            blob_name: The name of the blob in the bucket to delete
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If deletion fails
+            storage.exceptions.NotFound: If the blob doesn't exist
+        """
+        full_blob_path = os.path.join(self.destination_folder, blob_name)
+        logger.info(
+            "Deleting gs://%s/%s",
+            self.bucket_name,
+            full_blob_path,
+        )
+
+        blob = self.bucket.blob(full_blob_path)
+        blob.delete()
+        logger.info(
+            "Successfully deleted %s from bucket %s",
+            full_blob_path,
+            self.bucket_name,
+        )
+
+    async def delete_async(self, blob_name: str) -> None:
+        """
+        Asynchronously delete a file from the GCP bucket.
+
+        Args:
+            blob_name: The name of the blob in the bucket to delete
+
+        Raises:
+            storage.exceptions.GoogleCloudError: If deletion fails
+            storage.exceptions.NotFound: If the blob doesn't exist
+        """
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(self.thread_pool, self.delete, blob_name)
 
     def __del__(self) -> None:
         """
