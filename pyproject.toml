@@ -26,6 +26,7 @@ dev-dependencies = [
     "ruff",
     "pre-commit",
     "pytest",
+    "pytest-asyncio",
 ]
 
 [project.scripts]
