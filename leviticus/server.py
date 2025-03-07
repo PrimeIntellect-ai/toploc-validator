@@ -87,6 +87,13 @@ class ValidationRequest(BaseModel):
 
 @app.post("/validate/{filename}")
 async def post_validate(filename: str, file_data: ValidationRequest):
+    """
+    Start validation process for a file.
+
+    Parameters:
+    - filename (str): Name of the file to validate
+    - file_data (ValidationRequest): Request body containing file SHA
+    """
     # Log the file SHA
     logger.info(
         f"Received validation request for {filename} with SHA: {file_data.file_sha}"
@@ -112,6 +119,12 @@ async def post_validate(filename: str, file_data: ValidationRequest):
 
 @app.post("/invalidate/{filename}")
 async def invalidate_file(filename: str):
+    """
+    Invalidate a previously validated file.
+
+    Parameters:
+    - filename (str): Name of the file to invalidate
+    """
     if await delete_accepted_flag(filename):
         return {"message": f"Invalidated {filename}"}
     else:
@@ -120,6 +133,12 @@ async def invalidate_file(filename: str):
 
 @app.get("/status/{filename}")
 async def get_validation_status(filename: str):
+    """
+    Get the current validation status of a file.
+
+    Parameters:
+    - filename (str): Name of the file to check
+    """
     if filename not in server_state.validation_states:
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -132,7 +151,10 @@ async def get_validation_status(filename: str):
 
 @app.get("/")
 async def root():
-    return {"message": "File Validation Server"}
+    """
+    Root endpoint to check if the server is running.
+    """
+    return "OK"
 
 
 def main():
