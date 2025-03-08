@@ -57,10 +57,11 @@ def _validation_worker(
     **kwargs,
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
+    logger.info(f"Loading model {model_name} with kwargs {kwargs}")
     model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs).to(
         "cuda", dtype=torch.bfloat16
     )
-
+    logger.info("Model loaded")
     while True:
         try:
             entry = input_queue.get()
