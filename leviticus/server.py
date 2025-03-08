@@ -46,14 +46,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
+async def debug_validate_file(filepath: str, sha: str) -> ValidationStatus:
     """
     Simulate file validation process.
     In a real implementation, you would add your actual validation logic here.
     """
     # Get validation time from app state
     validation_time = app.state.debug_validation_time
-    logger.info(f"{filename=} {sha=} {validation_time=}")
+    logger.info(f"{filepath=} {sha=} {validation_time=}")
 
     # Simulate some processing time
     await asyncio.sleep(validation_time)
@@ -66,85 +66,85 @@ async def debug_validate_file(filename: str, sha: str) -> ValidationStatus:
     )
 
 
-async def process_validation(fname: str, sha: str) -> None:
-    await server_state.start_validation(fname)
+async def process_validation(filepath: str, sha: str) -> None:
+    await server_state.start_validation(filepath)
     try:
         # Use debug validation if debug time is set, otherwise use real validation
         if hasattr(app.state, "debug_validation_time"):
-            result = await debug_validate_file(fname, sha)
+            result = await debug_validate_file(filepath, sha)
         else:
-            result = await validate_file(validation_engine, fname, sha)
-        await server_state.complete_validation(fname, result)
+            result = await validate_file(validation_engine, filepath, sha)
+        await server_state.complete_validation(filepath, result)
     except Exception as e:
         # In case of error, make sure to release the current validation lock
-        await server_state.complete_validation(fname, ValidationStatus.CRASHED)
-        logger.error(f"Error validating {fname}: {e}")
+        await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
+        logger.error(f"Error validating {filepath}: {e}")
 
 
 class ValidationRequest(BaseModel):
     file_sha: str
 
 
-@app.post("/validate/{filename:path}")
-async def post_validate(filename: str, file_data: ValidationRequest):
+@app.post("/validate/{filepath:path}")
+async def post_validate(filepath: str, file_data: ValidationRequest):
     """
     Start validation process for a file.
 
     Parameters:
-    - filename (str): Name of the file to validate
+    - filepath (str): Path to the file to validate
     - file_data (ValidationRequest): Request body containing file SHA
     """
     # Log the file SHA
     logger.info(
-        f"Received validation request for {filename} with SHA: {file_data.file_sha}"
+        f"Received validation request for {filepath} with SHA: {file_data.file_sha}"
     )
 
     # Check if the file has been processed before
-    if not env.DISABLE_CACHING and await server_state.is_processed_before(filename):
-        if server_state.validation_states[filename].status in [
+    if not env.DISABLE_CACHING and await server_state.is_processed_before(filepath):
+        if server_state.validation_states[filepath].status in [
             ValidationStatus.ACCEPTED,
             ValidationStatus.PENDING,
         ]:
-            return {"message": f"File {filename} has already been processed."}
+            return {"message": f"File {filepath} has already been processed."}
         else:
             logger.info(
-                f"File {filename} has been seen but had status {server_state.validation_states[filename].status.name}"
+                f"File {filepath} has been seen but had status {server_state.validation_states[filepath].status.name}"
             )
 
     # Run validation in background without waiting for it to complete
-    asyncio.create_task(process_validation(filename, file_data.file_sha))
+    asyncio.create_task(process_validation(filepath, file_data.file_sha))
 
-    return {"message": f"Validation started for {filename}"}
+    return {"message": f"Validation started for {filepath}"}
 
 
-@app.post("/invalidate/{filename:path}")
-async def invalidate_file(filename: str):
+@app.post("/invalidate/{filepath:path}")
+async def invalidate_file(filepath: str):
     """
     Invalidate a previously validated file.
 
     Parameters:
-    - filename (str): Name of the file to invalidate
+    - filepath (str): Path to the file to invalidate
     """
-    if await delete_accepted_flag(filename):
-        return {"message": f"Invalidated {filename}"}
+    if await delete_accepted_flag(filepath):
+        return {"message": f"Invalidated {filepath}"}
     else:
-        return {"message": f"{filename} wasn't accepted"}
+        return {"message": f"{filepath} wasn't accepted"}
 
 
-@app.get("/status/{filename:path}")
-async def get_validation_status(filename: str):
+@app.get("/status/{filepath:path}")
+async def get_validation_status(filepath: str):
     """
     Get the current validation status of a file.
 
     Parameters:
-    - filename (str): Name of the file to check
+    - filepath (str): Path to the file to check
     """
-    if filename not in server_state.validation_states:
+    if filepath not in server_state.validation_states:
         raise HTTPException(status_code=404, detail="File not found")
 
     return {
-        "status": server_state.validation_states[filename].status.value,
-        "is_current": server_state.validation_states[filename].status
+        "status": server_state.validation_states[filepath].status.value,
+        "is_current": server_state.validation_states[filepath].status
         == ValidationStatus.PENDING,
     }
 
