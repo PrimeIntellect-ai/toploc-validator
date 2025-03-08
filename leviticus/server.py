@@ -85,7 +85,7 @@ class ValidationRequest(BaseModel):
     file_sha: str
 
 
-@app.post("/validate/{filename}")
+@app.post("/validate/{filename:path}")
 async def post_validate(filename: str, file_data: ValidationRequest):
     """
     Start validation process for a file.
@@ -117,7 +117,7 @@ async def post_validate(filename: str, file_data: ValidationRequest):
     return {"message": f"Validation started for {filename}"}
 
 
-@app.post("/invalidate/{filename}")
+@app.post("/invalidate/{filename:path}")
 async def invalidate_file(filename: str):
     """
     Invalidate a previously validated file.
@@ -131,7 +131,7 @@ async def invalidate_file(filename: str):
         return {"message": f"{filename} wasn't accepted"}
 
 
-@app.get("/status/{filename}")
+@app.get("/status/{filename:path}")
 async def get_validation_status(filename: str):
     """
     Get the current validation status of a file.

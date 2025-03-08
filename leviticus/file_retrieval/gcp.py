@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from google.cloud import storage
 from google.oauth2 import service_account
 from queue import Queue
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,9 @@ class GcpBucket:
             OSError: If the destination path is invalid or not writable
         """
         full_blob_path = os.path.join(self.destination_folder, blob_name)
+        parent_dir = Path(destination_path).parent
+        if not parent_dir.exists():
+            parent_dir.mkdir(parents=True)
         logger.info(
             "Downloading gs://%s/%s to %s",
             self.bucket_name,
