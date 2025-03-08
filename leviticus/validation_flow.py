@@ -22,25 +22,25 @@ def initialize_gcp_bucket(gcp_path: str) -> None:
     )
 
 
-def set_accepted_flag(filename: str) -> None:
-    """Set the accepted flag for the given filename."""
+def set_accepted_flag(filepath: str) -> None:
+    """Set the accepted flag for the given filepath."""
     # Right now we just push a flag file to the bucket
-    with open(env.TMP_DIR / f"{filename}.accepted", "w") as f:
+    with open(env.TMP_DIR / f"{filepath}.accepted", "w") as f:
         f.write("")
-    gcp_bucket.push(env.TMP_DIR / f"{filename}.accepted", f"accepted/{filename}")
+    gcp_bucket.push(env.TMP_DIR / f"{filepath}.accepted", f"accepted/{filepath}")
 
 
-async def delete_accepted_flag(filename: str) -> bool:
-    """Delete the accepted flag for the given filename."""
+async def delete_accepted_flag(filepath: str) -> bool:
+    """Delete the accepted flag for the given filepath."""
     try:
-        gcp_bucket.delete(f"accepted/{filename}")
+        gcp_bucket.delete(f"accepted/{filepath}")
         return True
     except NotFound:
         return False
 
 
 async def validate_file(
-    engine: ValidationEngine, filename: str, sha: str
+    engine: ValidationEngine, filepath: str, sha: str
 ) -> ValidationStatus:
     """
     Validate the file using the validation engine.
@@ -52,20 +52,20 @@ async def validate_file(
         env.TMP_DIR.mkdir(parents=True, exist_ok=True)
 
         # Retrieve file
-        await gcp_bucket.pull_async(filename, env.TMP_DIR / filename)
+        await gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:
-            sha_from_file = sha256sum(env.TMP_DIR / filename)
+            sha_from_file = sha256sum(env.TMP_DIR / filepath)
             if sha_from_file != sha:
                 logger.info(
-                    f"File {filename} has sha {sha_from_file}, but {sha} was given"
+                    f"File {filepath} has sha {sha_from_file}, but {sha} was given"
                 )
                 return ValidationStatus.REJECTED
 
         # Get InferenceEntries
         inference_entries = batch_from_jsonl(
-            env.TMP_DIR / filename, sampling_rate=engine.config.sampling_rate
+            env.TMP_DIR / filepath, sampling_rate=engine.config.sampling_rate
         )
 
         # Schedule batch
@@ -74,16 +74,16 @@ async def validate_file(
         for entry in inference_entries:
             validity, message = await engine.validate_entry(entry)
             if not validity:
-                logger.info(f"Rejecting file {filename} because of {message}")
+                logger.info(f"Rejecting file {filepath} because of {message}")
                 return ValidationStatus.REJECTED
 
-        set_accepted_flag(filename)
+        set_accepted_flag(filepath)
         return ValidationStatus.ACCEPTED
     except Exception as e:
-        logger.error(f"Error validating file {filename}: {e}")
+        logger.error(f"Error validating file {filepath}: {e}")
         return ValidationStatus.CRASHED
     finally:
         try:
-            os.remove(env.TMP_DIR / filename)
+            os.remove(env.TMP_DIR / filepath)
         except Exception:
             pass
