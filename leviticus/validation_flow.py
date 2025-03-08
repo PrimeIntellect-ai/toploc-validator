@@ -8,6 +8,7 @@ from leviticus.file_processing import batch_from_jsonl
 import logging
 from typing import Optional
 from google.api_core.exceptions import NotFound
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -22,18 +23,24 @@ def initialize_gcp_bucket(gcp_path: str) -> None:
     )
 
 
+def _get_accepted_flag_path(filepath: str) -> bool:
+    return Path(filepath).parent / "accepted" / Path(filepath).name
+
+
 def set_accepted_flag(filepath: str) -> None:
     """Set the accepted flag for the given filepath."""
     # Right now we just push a flag file to the bucket
     with open(env.TMP_DIR / f"{filepath}.accepted", "w") as f:
         f.write("")
-    gcp_bucket.push(env.TMP_DIR / f"{filepath}.accepted", f"accepted/{filepath}")
+    gcp_bucket.push(
+        env.TMP_DIR / f"{filepath}.accepted", _get_accepted_flag_path(filepath)
+    )
 
 
 async def delete_accepted_flag(filepath: str) -> bool:
     """Delete the accepted flag for the given filepath."""
     try:
-        gcp_bucket.delete(f"accepted/{filepath}")
+        gcp_bucket.delete(_get_accepted_flag_path(filepath))
         return True
     except NotFound:
         return False
