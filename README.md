@@ -75,7 +75,7 @@ docker run -p 8000:8000 leviticus --debug-validation-time 2.0
 #### Start Validation
 
 ```http
-POST /validate/{filename}
+POST /validate/{filepath}
 Content-Type: application/json
 
 {
@@ -86,14 +86,14 @@ Content-Type: application/json
 Response (Success):
 ```json
 {
-    "message": "Validation started for {filename}"
+    "message": "Validation started for {filepath}"
 }
 ```
 
 Response (Server Busy - 429):
 ```json
 {
-    "detail": "Server is busy processing {current_filename}. Please retry later."
+    "detail": "Server is busy processing {current_filepath}. Please retry later."
 }
 ```
 
@@ -102,7 +102,7 @@ Note: The server processes one validation at a time. If a validation request is 
 #### Check Validation Status
 
 ```http
-GET /status/{filename}
+GET /status/{filepath}
 ```
 
 Response:
