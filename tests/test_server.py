@@ -93,7 +93,7 @@ def test_multiple_concurrent_validations():
 
 def test_missing_file_sha():
     response = requests.post(
-        f"{HOST}/validate/step_0/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl",
+        f"{HOST}/validate/step_0/out_39c1b4da-ad27-4eee-8960-97d3f722e67c.jsonl",
         json={},
     )
     assert response.status_code == 422
