@@ -1,13 +1,12 @@
-import torch
-from typing import Optional, Tuple, TYPE_CHECKING, Dict
-from dataclasses import dataclass
+from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any
+from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
-from transformers import AutoModelForCausalLM
 from toploc import verify_proofs
 import logging
 import asyncio
 import multiprocessing as mp
+import time
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
@@ -29,6 +28,7 @@ class ValidationConfig:
     mant_mean_threshold: int = 10
     mant_median_threshold: int = 8
     sampling_rate: float = 1.0
+    model_kwargs: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_toml(cls, config_path: Optional[str] = None) -> "ValidationConfig":
@@ -45,7 +45,7 @@ class ValidationConfig:
 
         with open(config_path, "rb") as f:
             config = tomllib.load(f)
-        return cls(**config["validation"])
+        return cls(**config["validation"], model_kwargs=config["model"])
 
 
 def _validation_worker(
@@ -54,84 +54,94 @@ def _validation_worker(
     input_queue: "Queue[Optional[InferenceEntry]]",
     rid_to_output: Dict[str, Tuple[bool, Optional[str]]],
     rid_to_event: "Dict[str, Event]",
-    **kwargs,
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
-    logger.info(f"Loading model {model_name} with kwargs {kwargs}")
-    model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs).to(
-        "cuda", dtype=torch.bfloat16
-    )
-    logger.info("Model loaded")
+    import vllm
+    logger.info(f"Loading model {model_name} with kwargs {config.model_kwargs}")
+    start_time = time.time()
+    llm = vllm.LLM(model=model_name, **config.model_kwargs)
+    model = llm.llm_engine.model_executor.driver_worker.model_runner.model
+    saved_activations = []
+    def logits_processor_hook(module, input):
+        saved_activations.append(input[1])
+    model.logits_processor.register_forward_pre_hook(logits_processor_hook)
+    logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
+
     while True:
         try:
             entry = input_queue.get()
             if entry is None:  # Shutdown signal
                 break
 
-            with torch.inference_mode():
-                # We need to -1 because the last token has no hidden state.
-                # We also need to + decode_batch_size - 1 to round up.
-                if (
-                    len(entry.output_ids) + config.decode_batch_size - 2
-                ) // config.decode_batch_size != len(entry.proofs):
+            # We need to -1 because the last token has no hidden state.
+            # We also need to + decode_batch_size - 1 to round up.
+            if (
+                len(entry.output_ids) + config.decode_batch_size - 2
+            ) // config.decode_batch_size != len(entry.proofs):
+                rid_to_output[entry.rid] = (
+                    False,
+                    "Output length does not match number of proofs",
+                )
+                rid_to_event[entry.rid].set()
+                continue
+
+            # Prefill
+            #prefill_input = torch.tensor(
+                #entry.prompt_ids + entry.output_ids[:-1],
+                #dtype=torch.long,
+                #device=model.device,
+            #).unsqueeze(0)
+            token_input = vllm.TokensPrompt(prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1])
+            llm.generate(token_input, sampling_params=vllm.SamplingParams(max_tokens=1))
+            assert len(saved_activations) == 1
+            hidden_states = saved_activations[0][len(entry.prompt_ids) :]
+            saved_activations.clear()
+            print(hidden_states.shape)
+            #hidden_states: torch.Tensor = model.model(token_input)[0][
+            #    0, len(entry.prompt_ids) :
+            #]
+
+            results = verify_proofs(
+                hidden_states,
+                entry.proofs,
+                decode_batching_size=config.decode_batch_size,
+                topk=config.topk,
+                skip_prefill=True,
+            )
+
+            # Check toploc proofs
+            for result in results:
+                if result.exp_mismatches > config.exp_mismatch_threshold:
                     rid_to_output[entry.rid] = (
                         False,
-                        "Output length does not match number of proofs",
+                        f"Exp mismatch above {config.exp_mismatch_threshold}",
                     )
                     rid_to_event[entry.rid].set()
-                    continue
-
-                # Prefill
-                prefill_input = torch.tensor(
-                    entry.prompt_ids + entry.output_ids[:-1],
-                    dtype=torch.long,
-                    device=model.device,
-                ).unsqueeze(0)
-                hidden_states: torch.Tensor = model.model(prefill_input)[0][
-                    0, len(entry.prompt_ids) :
-                ]
-
-                results = verify_proofs(
-                    hidden_states,
-                    entry.proofs,
-                    decode_batching_size=config.decode_batch_size,
-                    topk=config.topk,
-                    skip_prefill=True,
+                    break
+                if result.mant_err_mean > config.mant_mean_threshold:
+                    rid_to_output[entry.rid] = (
+                        False,
+                        f"Mantissa error mean above {config.mant_mean_threshold}",
+                    )
+                    rid_to_event[entry.rid].set()
+                    break
+                if result.mant_err_median > config.mant_median_threshold:
+                    rid_to_output[entry.rid] = (
+                        False,
+                        f"Mantissa error median above {config.mant_median_threshold}",
+                    )
+                    rid_to_event[entry.rid].set()
+                    break
+            else:
+                logger.info(
+                    f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                 )
 
-                # Check toploc proofs
-                for result in results:
-                    if result.exp_mismatches > config.exp_mismatch_threshold:
-                        rid_to_output[entry.rid] = (
-                            False,
-                            f"Exp mismatch above {config.exp_mismatch_threshold}",
-                        )
-                        rid_to_event[entry.rid].set()
-                        break
-                    if result.mant_err_mean > config.mant_mean_threshold:
-                        rid_to_output[entry.rid] = (
-                            False,
-                            f"Mantissa error mean above {config.mant_mean_threshold}",
-                        )
-                        rid_to_event[entry.rid].set()
-                        break
-                    if result.mant_err_median > config.mant_median_threshold:
-                        rid_to_output[entry.rid] = (
-                            False,
-                            f"Mantissa error median above {config.mant_median_threshold}",
-                        )
-                        rid_to_event[entry.rid].set()
-                        break
-                else:
-                    logger.info(
-                        f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
-                    )
-
-                    # Check logits
-                    logits = model.lm_head(hidden_states)
-                    probs = torch.softmax(logits, dim=-1)  # noqa
-                    rid_to_output[entry.rid] = (True, None)
-                    rid_to_event[entry.rid].set()
+                # Check logits
+                # logits = model.lm_head(hidden_states)
+                # probs = torch.softmax(logits, dim=-1)  # noqa
+                rid_to_output[entry.rid] = (True, None)
+                rid_to_event[entry.rid].set()
 
         except Exception as e:
             rid_to_output[entry.rid] = (
@@ -191,9 +201,11 @@ class ValidationEngine:
         loop = asyncio.get_event_loop()
         # Send entry to worker process
         self.rid_to_event[entry.rid] = self.manager.Event()
+        start_time = time.time()
         await loop.run_in_executor(None, self.input_queue.put, entry)
         # Get result from worker process
         await loop.run_in_executor(None, self.rid_to_event[entry.rid].wait)
+        logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
         result = self.rid_to_output[entry.rid]
         del self.rid_to_event[entry.rid]
         del self.rid_to_output[entry.rid]
