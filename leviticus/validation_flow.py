@@ -78,7 +78,11 @@ async def validate_file(
         # Schedule batch
 
         # Validate batch
-        step = int(filepath.split("/")[0].split("_")[-1]) if filepath.startswith("step_") else None
+        if env.USE_STEP_RELOAD:
+            step = int(filepath.split("/")[0].split("_")[-1]) if filepath.startswith("step_") else None
+        else:
+            step = None
+
         for entry in inference_entries:
             validity, message = await engine.validate_entry(entry, step)
             if not validity:

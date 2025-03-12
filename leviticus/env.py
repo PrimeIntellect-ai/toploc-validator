@@ -6,12 +6,15 @@ if TYPE_CHECKING:
     SKIP_FILESHA_CHECK: bool = False
     TMP_DIR: Path = Path("/tmp/leviticus")
     DISABLE_CACHING: bool = False
+    USE_STEP_RELOAD: bool = False
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
     "TMP_DIR": lambda: Path(os.getenv("TMP_DIR", "/tmp/leviticus")),
     "DISABLE_CACHING": lambda: os.getenv("DISABLE_CACHING", "false").lower()
+    in ["true", "1", "yes", "y"],
+    "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
 }
 
