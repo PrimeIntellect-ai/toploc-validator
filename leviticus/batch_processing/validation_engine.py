@@ -1,5 +1,5 @@
-from typing import Optional, Tuple, TYPE_CHECKING, Dict
-from dataclasses import dataclass
+from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any
+from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
 from toploc import verify_proofs
@@ -28,6 +28,7 @@ class ValidationConfig:
     mant_mean_threshold: int = 10
     mant_median_threshold: int = 8
     sampling_rate: float = 1.0
+    model_kwargs: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_toml(cls, config_path: Optional[str] = None) -> "ValidationConfig":
@@ -44,7 +45,7 @@ class ValidationConfig:
 
         with open(config_path, "rb") as f:
             config = tomllib.load(f)
-        return cls(**config["validation"])
+        return cls(**config["validation"], model_kwargs=config["model"])
 
 
 def _validation_worker(
@@ -56,9 +57,9 @@ def _validation_worker(
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
     import vllm
-    logger.info(f"Loading model {model_name}")
+    logger.info(f"Loading model {model_name} with kwargs {config.model_kwargs}")
     start_time = time.time()
-    llm = vllm.LLM(model=model_name, enforce_eager=True, tensor_parallel_size=2)
+    llm = vllm.LLM(model=model_name, **config.model_kwargs)
     model = llm.llm_engine.model_executor.driver_worker.model_runner.model
     saved_activations = []
     def logits_processor_hook(module, input):
