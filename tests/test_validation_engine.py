@@ -6,7 +6,6 @@ from leviticus.file_processing import InferenceEntry
 # NOTE: We arent checking the prefill for now so the prefill proofs are commented out
 # The reason is that prefix caching makes prefill hidden states inconsistent
 
-
 @pytest.fixture(scope="module")
 def validation_engine() -> ValidationEngine:
     return ValidationEngine("deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B")
@@ -27,8 +26,8 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert is_valid
     assert message is None
+    assert is_valid
 
     # The output_ids here is (32 * 2) + 1
     # There should only be 2 proofs because the last token produces no hidden states
@@ -43,8 +42,8 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert is_valid
     assert message is None
+    assert is_valid
 
     # The output_ids here is (32 * 2) + 2
     # There should only be 3 proofs because hidden state producing tokens are 65
@@ -60,8 +59,8 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert is_valid
     assert message is None
+    assert is_valid
 
 
 @pytest.mark.asyncio
@@ -80,8 +79,8 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert not is_valid
     assert message == "Output length does not match number of proofs"
+    assert not is_valid
 
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
@@ -94,8 +93,8 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert not is_valid
     assert message == "Output length does not match number of proofs"
+    assert not is_valid
 
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
@@ -104,8 +103,8 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert not is_valid
     assert message == "Output length does not match number of proofs"
+    assert not is_valid
 
 
 @pytest.mark.asyncio
@@ -125,8 +124,8 @@ async def test_validate_entry_exp_intersection_failure(
     )
 
     is_valid, message = await validation_engine.validate_entry(entry)
-    assert not is_valid
     assert message.startswith("Exp mismatch above")
+    assert not is_valid
 
 
 @pytest.mark.skip(reason="This test is not implemented yet")
