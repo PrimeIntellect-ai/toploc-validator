@@ -7,16 +7,43 @@ import logging
 import asyncio
 import multiprocessing as mp
 import time
+import torch
+from vllm.model_executor.model_loader.loader import _process_weights_after_loading
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
     from multiprocessing.synchronize import Event
     from leviticus.file_processing import InferenceEntry
+    import vllm
 
 logger = logging.getLogger("ValidationEngine")
 
 DEFAULT_CONFIG_PATH = str(Path(__file__).parent.parent / "config" / "default.toml")
 
+def reload_model_weights(llm: 'vllm.LLM', ckpt_path: str):
+    logger.info(f"Reloading model weights from {ckpt_path}")
+    start_time = time.time()
+    # Access the internal model from vLLM
+    model = llm.llm_engine.model_executor.driver_worker.model_runner.model
+    # Load state dict
+    state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+
+    # Create a better weight iterator that filters out empty keys and handles prefixes
+    def weights_iterator():
+        for name, tensor in state_dict.items():
+            # Skip empty keys
+            if not name:
+                continue
+            yield name, tensor
+
+    # Load weights
+    model.load_weights(weights_iterator())
+
+    # Process weights after loading (important for some models)
+    model_config = llm.llm_engine.model_config
+    device = next(model.parameters()).device
+    _process_weights_after_loading(model, model_config, device)
+    logger.info(f"Model weights loaded in {time.time() - start_time:.2f} seconds")
 
 @dataclass
 class ValidationConfig:
@@ -47,6 +74,10 @@ class ValidationConfig:
             config = tomllib.load(f)
         return cls(**config["validation"], model_kwargs=config["model"])
 
+@dataclass
+class ValidationInput:
+    entry: "InferenceEntry"
+    step: Optional[int] = None
 
 def _validation_worker(
     model_name: str,
@@ -66,12 +97,19 @@ def _validation_worker(
         saved_activations.append(input[1])
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
+    current_step = -1
 
     while True:
         try:
-            entry = input_queue.get()
-            if entry is None:  # Shutdown signal
+            val_input = input_queue.get()
+            if val_input is None:  # Shutdown signal
                 break
+
+            entry = val_input.entry
+            step = val_input.step
+            if step is not None and step != current_step:
+                reload_model_weights(llm, f"step_{step}.pt")
+                current_step = step
 
             # We need to -1 because the last token has no hidden state.
             # We also need to + decode_batch_size - 1 to round up.
@@ -86,20 +124,11 @@ def _validation_worker(
                 continue
 
             # Prefill
-            #prefill_input = torch.tensor(
-                #entry.prompt_ids + entry.output_ids[:-1],
-                #dtype=torch.long,
-                #device=model.device,
-            #).unsqueeze(0)
             token_input = vllm.TokensPrompt(prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1])
             llm.generate(token_input, sampling_params=vllm.SamplingParams(max_tokens=1))
             assert len(saved_activations) == 1
             hidden_states = saved_activations[0][len(entry.prompt_ids) :]
             saved_activations.clear()
-            print(hidden_states.shape)
-            #hidden_states: torch.Tensor = model.model(token_input)[0][
-            #    0, len(entry.prompt_ids) :
-            #]
 
             results = verify_proofs(
                 hidden_states,
@@ -188,7 +217,7 @@ class ValidationEngine:
         self.worker.start()
 
     async def validate_entry(
-        self, entry: "InferenceEntry"
+        self, entry: "InferenceEntry", step: Optional[int] = None
     ) -> Tuple[bool, Optional[str]]:
         """Validate an inference entry asynchronously.
 
@@ -202,7 +231,7 @@ class ValidationEngine:
         # Send entry to worker process
         self.rid_to_event[entry.rid] = self.manager.Event()
         start_time = time.time()
-        await loop.run_in_executor(None, self.input_queue.put, entry)
+        await loop.run_in_executor(None, self.input_queue.put, ValidationInput(entry, step))
         # Get result from worker process
         await loop.run_in_executor(None, self.rid_to_event[entry.rid].wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
