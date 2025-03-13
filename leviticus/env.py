@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     TMP_DIR: Path = Path("/tmp/leviticus")
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
+    USE_PARQUET_FILES: bool = False
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -15,6 +16,9 @@ _env = {
     "DISABLE_CACHING": lambda: os.getenv("DISABLE_CACHING", "false").lower()
     in ["true", "1", "yes", "y"],
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
+    in ["true", "1", "yes", "y"],
+    # TODO: Deprecate this after stable
+    "USE_PARQUET_FILES": lambda: os.getenv("USE_PARQUET_FILES", "false").lower()
     in ["true", "1", "yes", "y"],
 }
 

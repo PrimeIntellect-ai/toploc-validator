@@ -20,7 +20,8 @@ logger = logging.getLogger("ValidationEngine")
 
 DEFAULT_CONFIG_PATH = str(Path(__file__).parent.parent / "config" / "default.toml")
 
-def reload_model_weights(llm: 'vllm.LLM', ckpt_path: str):
+
+def reload_model_weights(llm: "vllm.LLM", ckpt_path: str):
     logger.info(f"Reloading model weights from {ckpt_path}")
     start_time = time.time()
     # Access the internal model from vLLM
@@ -44,6 +45,7 @@ def reload_model_weights(llm: 'vllm.LLM', ckpt_path: str):
     device = next(model.parameters()).device
     _process_weights_after_loading(model, model_config, device)
     logger.info(f"Model weights loaded in {time.time() - start_time:.2f} seconds")
+
 
 @dataclass
 class ValidationConfig:
@@ -74,10 +76,12 @@ class ValidationConfig:
             config = tomllib.load(f)
         return cls(**config["validation"], model_kwargs=config["model"])
 
+
 @dataclass
 class ValidationInput:
     entry: "InferenceEntry"
     step: Optional[int] = None
+
 
 def _validation_worker(
     model_name: str,
@@ -88,13 +92,16 @@ def _validation_worker(
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
     import vllm
+
     logger.info(f"Loading model {model_name} with kwargs {config.model_kwargs}")
     start_time = time.time()
     llm = vllm.LLM(model=model_name, **config.model_kwargs)
     model = llm.llm_engine.model_executor.driver_worker.model_runner.model
     saved_activations = []
+
     def logits_processor_hook(module, input):
         saved_activations.append(input[1])
+
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
     current_step = -1
@@ -124,7 +131,9 @@ def _validation_worker(
                 continue
 
             # Prefill
-            token_input = vllm.TokensPrompt(prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1])
+            token_input = vllm.TokensPrompt(
+                prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1]
+            )
             llm.generate(token_input, sampling_params=vllm.SamplingParams(max_tokens=1))
             assert len(saved_activations) == 1
             hidden_states = saved_activations[0][len(entry.prompt_ids) :]
@@ -137,6 +146,7 @@ def _validation_worker(
                 topk=config.topk,
                 skip_prefill=True,
             )
+            print(results)
 
             # Check toploc proofs
             for result in results:
@@ -231,7 +241,9 @@ class ValidationEngine:
         # Send entry to worker process
         self.rid_to_event[entry.rid] = self.manager.Event()
         start_time = time.time()
-        await loop.run_in_executor(None, self.input_queue.put, ValidationInput(entry, step))
+        await loop.run_in_executor(
+            None, self.input_queue.put, ValidationInput(entry, step)
+        )
         # Get result from worker process
         await loop.run_in_executor(None, self.rid_to_event[entry.rid].wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")

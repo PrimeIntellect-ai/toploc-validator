@@ -4,7 +4,7 @@ from leviticus import env
 from leviticus.validation_server import ValidationStatus
 from leviticus.batch_processing.validation_engine import ValidationEngine
 from leviticus.file_retrieval.gcp import GcpBucket
-from leviticus.file_processing import batch_from_jsonl
+from leviticus.file_processing import batch_from_jsonl, batch_from_parquet
 import logging
 from typing import Optional
 from google.api_core.exceptions import NotFound
@@ -71,15 +71,22 @@ async def validate_file(
                 return ValidationStatus.REJECTED
 
         # Get InferenceEntries
-        inference_entries = batch_from_jsonl(
-            env.TMP_DIR / filepath, sampling_rate=engine.config.sampling_rate
-        )
+        if env.USE_PARQUET_FILES:
+            inference_entries = batch_from_parquet(env.TMP_DIR / filepath)
+        else:
+            inference_entries = batch_from_jsonl(
+                env.TMP_DIR / filepath, sampling_rate=engine.config.sampling_rate
+            )
 
         # Schedule batch
 
         # Validate batch
         if env.USE_STEP_RELOAD:
-            step = int(filepath.split("/")[0].split("_")[-1]) if filepath.startswith("step_") else None
+            step = (
+                int(filepath.split("/")[0].split("_")[-1])
+                if filepath.startswith("step_")
+                else None
+            )
         else:
             step = None
 
