@@ -4,9 +4,12 @@ import json
 from dataclasses import dataclass, field
 from toploc import ProofPoly
 import uuid
+from typing import Any, Dict
+import pyarrow.dataset as ds
 
 TOPK = 128
 PROOF_LENGTH = len(ProofPoly.null(TOPK).to_base64())
+BYTES_PER_PROOF = len(ProofPoly.null(TOPK).to_bytes())
 
 
 @dataclass
@@ -57,6 +60,96 @@ def batch_from_jsonl(
             )
 
     # TODO: Might be a bit faster if we find out how many lines there are in the file first and then sample from that
+    if sampling_rate < 1.0:
+        ret = random.sample(ret, int(math.ceil(len(ret) * sampling_rate)))
+    return ret
+
+
+def read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
+    """
+    Read parquet files from a specific step directory
+
+    Args:
+        file_path: Path to the dataset directory
+
+    Returns:
+        List of dictionaries containing the data from the parquet files
+    """
+    # Create dataset from parquet files
+    dataset = ds.dataset(file_path, format="parquet")
+
+    # Required columns we want to read
+    required_columns = [
+        "input_tokens",
+        "output_tokens",
+        "input_logprobs",
+        "output_logprobs",
+        "proofs",
+    ]
+
+    # Read the data in batches
+    scanner = dataset.scanner(columns=required_columns)
+    results = []
+
+    for batch in scanner.to_batches():
+        if not all(col in batch.column_names for col in required_columns):
+            print(
+                f"Warning: Batch missing some required columns. Found: {batch.column_names}"
+            )
+            continue
+
+        # Process each row in the batch
+        for in_token, out_token, in_logprob, out_logprob, proof in zip(
+            batch["input_tokens"],
+            batch["output_tokens"],
+            batch["input_logprobs"],
+            batch["output_logprobs"],
+            batch["proofs"],
+        ):
+            try:
+                results.append(
+                    {
+                        "input_ids": in_token.as_py(),
+                        "output_ids": out_token.as_py(),
+                        "logprobs": in_logprob.as_py() + out_logprob.as_py(),
+                        "proof": proof.as_py(),
+                    }
+                )
+
+            except Exception as e:
+                print(f"Error processing row: {e}")
+
+    return results
+
+
+def batch_from_parquet(
+    file_path: str, sampling_rate: float = 1.0
+) -> list[InferenceEntry]:
+    """Load and parse inference entries from parquet files with optional random sampling.
+
+    Args:
+        file_path (str): Path to the parquet file containing inference entries.
+            Each line should be a parquet object with 'input_ids', 'output_ids', and 'proof' fields.
+        sampling_rate (float, optional): Fraction of entries to randomly sample from the file.
+            Must be between 0.0 and 1.0. Defaults to 1.0 (use all entries).
+
+    Returns:
+        list[InferenceEntry]: List of parsed InferenceEntry objects, potentially subsampled
+            based on sampling_rate.
+    """
+    data = read_parquet_files(file_path)
+    ret = [
+        InferenceEntry(
+            prompt_ids=entry["input_ids"],
+            output_ids=entry["output_ids"],
+            proofs=[
+                ProofPoly.from_bytes(entry["proof"][i : i + BYTES_PER_PROOF])
+                for i in range(0, len(entry["proof"]), BYTES_PER_PROOF)
+            ],
+        )
+        for entry in data
+    ]
+
     if sampling_rate < 1.0:
         ret = random.sample(ret, int(math.ceil(len(ret) * sampling_rate)))
     return ret
