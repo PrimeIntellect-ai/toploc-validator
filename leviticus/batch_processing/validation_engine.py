@@ -146,7 +146,6 @@ def _validation_worker(
                 topk=config.topk,
                 skip_prefill=True,
             )
-            print(results)
 
             # Check toploc proofs
             for result in results:

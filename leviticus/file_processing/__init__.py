@@ -6,6 +6,9 @@ from toploc import ProofPoly
 import uuid
 from typing import Any, Dict
 import pyarrow.dataset as ds
+import logging
+
+logger = logging.getLogger(__name__)
 
 TOPK = 128
 PROOF_LENGTH = len(ProofPoly.null(TOPK).to_base64())
@@ -93,7 +96,7 @@ def read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
 
     for batch in scanner.to_batches():
         if not all(col in batch.column_names for col in required_columns):
-            print(
+            logger.warning(
                 f"Warning: Batch missing some required columns. Found: {batch.column_names}"
             )
             continue
@@ -117,7 +120,7 @@ def read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
                 )
 
             except Exception as e:
-                print(f"Error processing row: {e}")
+                logger.warning(f"Error processing row: {e}")
 
     return results
 
