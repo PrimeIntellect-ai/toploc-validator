@@ -1,6 +1,6 @@
 """Web server module for the Leviticus package."""
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Security
 import asyncio
 import random
 import logging
@@ -19,6 +19,7 @@ from leviticus.validation_flow import (
 )
 from leviticus import env
 import shutil
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -26,6 +27,39 @@ logger = logging.getLogger(__name__)
 
 server_state = ValidationServer()
 validation_engine = None
+
+# Add security scheme
+security = HTTPBearer()
+
+# Add authentication dependency
+async def verify_token(credentials: HTTPAuthorizationCredentials = Security(security)) -> str:
+    """
+    Verify the authentication token.
+    
+    Parameters:
+    - credentials (HTTPAuthorizationCredentials): The credentials containing the bearer token
+    
+    Returns:
+    - str: The verified token
+    
+    Raises:
+    - HTTPException: If the token is invalid
+    """
+    if env.LEVITICUS_AUTH_TOKEN == "":
+        return credentials.credentials
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized. Please provide a valid authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if credentials.credentials != env.LEVITICUS_AUTH_TOKEN:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden. The authentication token is incorrect.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials
 
 
 @asynccontextmanager
@@ -86,7 +120,11 @@ class ValidationRequest(BaseModel):
 
 
 @app.post("/validate/{filepath:path}")
-async def post_validate(filepath: str, file_data: ValidationRequest):
+async def post_validate(
+    filepath: str,
+    file_data: ValidationRequest,
+    token: str = Depends(verify_token)
+):
     """
     Start validation process for a file.
 
@@ -118,7 +156,10 @@ async def post_validate(filepath: str, file_data: ValidationRequest):
 
 
 @app.post("/invalidate/{filepath:path}")
-async def invalidate_file(filepath: str):
+async def invalidate_file(
+    filepath: str,
+    token: str = Depends(verify_token)
+):
     """
     Invalidate a previously validated file.
 
@@ -132,7 +173,10 @@ async def invalidate_file(filepath: str):
 
 
 @app.get("/status/{filepath:path}")
-async def get_validation_status(filepath: str):
+async def get_validation_status(
+    filepath: str,
+    token: str = Depends(verify_token)
+):
     """
     Get the current validation status of a file.
 
@@ -150,7 +194,7 @@ async def get_validation_status(filepath: str):
 
 
 @app.get("/")
-async def root():
+async def root(token: str = Depends(verify_token)):
     """
     Root endpoint to check if the server is running.
     """

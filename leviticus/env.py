@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     TMP_DIR: Path = Path("/tmp/leviticus")
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
+    LEVITICUS_AUTH_TOKEN: str = ""
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -16,6 +17,7 @@ _env = {
     in ["true", "1", "yes", "y"],
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
+    "LEVITICUS_AUTH_TOKEN": lambda: os.getenv("LEVITICUS_AUTH_TOKEN", ""),
 }
 
 
