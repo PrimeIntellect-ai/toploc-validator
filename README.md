@@ -57,13 +57,20 @@ leviticus [--debug-validation-time SECONDS] [--port PORT]
 ```
 
 Options:
-- `--debug-validation-time`: Set validation simulation time (default: 5.0 seconds)
+- `--debug-validation-time`: Set validation simulation time (optional, uses real validation if not set)
 - `--port`: Set server port (default: 8000)
+- `--model-path`: Path to the model to use for validation (default: deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B)
+- `--gcp-path`: GCP bucket path for file storage (default: toploc-testing/run0)
+- `--config-path`: Path to custom validation config file (optional, uses built-in config if not set)
 
 #### Docker
 
 ```bash
-docker run -p 8000:8000 leviticus --debug-validation-time 2.0
+docker run -p 8000:8000 \
+	-e GCP_CREDENTIALS=$GCP_CREDENTIALS \
+	leviticus \
+	--model-path deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
+	--gcp-path toploc-testing/run0
 ```
 
 ### API Endpoints
