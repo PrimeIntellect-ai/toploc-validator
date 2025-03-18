@@ -20,6 +20,7 @@ from leviticus.validation_flow import (
 from leviticus import env
 import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from typing import Annotated
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -32,7 +33,9 @@ validation_engine = None
 security = HTTPBearer()
 
 # Add authentication dependency
-async def verify_token(credentials: HTTPAuthorizationCredentials = Security(security)) -> str:
+async def verify_token(
+    credentials: Annotated[HTTPAuthorizationCredentials, Security(security)]
+) -> str:
     """
     Verify the authentication token.
     
@@ -123,7 +126,7 @@ class ValidationRequest(BaseModel):
 async def post_validate(
     filepath: str,
     file_data: ValidationRequest,
-    token: str = Depends(verify_token)
+    token: Annotated[str, Depends(verify_token)]
 ):
     """
     Start validation process for a file.
@@ -158,7 +161,7 @@ async def post_validate(
 @app.post("/invalidate/{filepath:path}")
 async def invalidate_file(
     filepath: str,
-    token: str = Depends(verify_token)
+    token: Annotated[str, Depends(verify_token)]
 ):
     """
     Invalidate a previously validated file.
@@ -175,7 +178,7 @@ async def invalidate_file(
 @app.get("/status/{filepath:path}")
 async def get_validation_status(
     filepath: str,
-    token: str = Depends(verify_token)
+    token: Annotated[str, Depends(verify_token)]
 ):
     """
     Get the current validation status of a file.
@@ -194,7 +197,9 @@ async def get_validation_status(
 
 
 @app.get("/")
-async def root(token: str = Depends(verify_token)):
+async def root(
+    token: Annotated[str, Depends(verify_token)]
+):
     """
     Root endpoint to check if the server is running.
     """
