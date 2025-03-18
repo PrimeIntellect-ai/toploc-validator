@@ -1,6 +1,6 @@
 # Leviticus
 
-A file validation server with a REST API interface.
+An inference validation server with a REST API interface.
 
 ## Installation
 
@@ -13,7 +13,6 @@ uv pip install -e .
 ```
 
 ### Docker
-
 ```bash
 docker build -t leviticus .
 docker run -p 8000:8000 leviticus
@@ -24,30 +23,17 @@ docker run -p 8000:8000 leviticus
 Pull and run the Docker image:
 ```bash
 # Pull the latest image
-docker pull jackmin801/leviticus:latest
+docker pull primeintellect/leviticus:latest
 
-# Run the server with 2 second validation time on port 8000 (default)
-docker run -p 8000:8000 -d jackmin801/leviticus:latest --debug-validation-time 2.0 --port 8000
-```
+# Set the GCP credentials
+export GCP_CREDENTIALS=ewog...fQo=
 
-Example API usage:
-```bash
-# Start validation for a file
-curl -X POST http://localhost:8000/validate/myfile.txt \
-  -H "Content-Type: application/json" \
-  -d '{"file_sha": "abc123"}'
-
-# Validate too quickly will return a 429
-curl -X POST http://localhost:8000/validate/myfile1.txt \
-    -H "Content-Type: application/json" \
-    -d '{"file_sha": "abc1234"}'
-
-# Check validation status
-curl http://localhost:8000/status/myfile.txt
-
-# Sleep for 2 seconds and check status again
-sleep 2
-curl http://localhost:8000/status/myfile.txt
+# Run the server to validate DeepSeek-R1-Distill-Qwen-1.5B on the toploc-testing/run0 GCP bucket
+docker run --gpus all -p 8000:8000 \
+	-e GCP_CREDENTIALS=$GCP_CREDENTIALS \
+	primeintellect/leviticus:latest \
+	--model-path deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
+	--gcp-path toploc-testing/run0
 ```
 
 ## Usage
