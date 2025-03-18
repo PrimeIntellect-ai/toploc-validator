@@ -36,6 +36,16 @@ docker run --gpus all -p 8000:8000 \
 	--gcp-path toploc-testing/run0
 ```
 
+## Environment Variables
+
+The following environment variables can be used to configure the server:
+
+- `SKIP_FILESHA_CHECK`: Skip SHA verification of files (default: false)
+- `TMP_DIR`: Directory for temporary files (default: /tmp/leviticus)
+- `DISABLE_CACHING`: Disable caching of validation results (default: false)
+- `USE_STEP_RELOAD`: Enable step-by-step model reloading (default: false)
+- `LEVITICUS_AUTH_TOKEN`: Authentication token for API requests (default: empty)
+
 ## Usage
 
 ### Running the Server
