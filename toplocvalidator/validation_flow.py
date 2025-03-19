@@ -18,9 +18,11 @@ gcp_bucket: Optional[GcpBucket] = None
 def initialize_gcp_bucket(gcp_path: str) -> None:
     """Initialize the GCP bucket with the given path."""
     global gcp_bucket
-    gcp_bucket = GcpBucket(
-        gcp_path=gcp_path, credentials_base64=os.environ["GCP_CREDENTIALS"]
-    )
+    if env.GCP_CREDENTIALS == "":
+        raise RuntimeError(
+            "GCP credentials not set. Please set the GCP_CREDENTIALS environment variable."
+        )
+    gcp_bucket = GcpBucket(gcp_path=gcp_path, credentials_base64=env.GCP_CREDENTIALS)
 
 
 def _get_accepted_flag_path(filepath: str) -> bool:
