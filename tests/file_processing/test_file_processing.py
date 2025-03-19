@@ -4,7 +4,7 @@ import os
 from typing import List
 import pytest
 from toploc import ProofPoly
-from leviticus.file_processing import batch_from_jsonl, TOPK, InferenceEntry
+from toplocvalidator.file_processing import batch_from_jsonl, TOPK, InferenceEntry
 
 
 def create_test_jsonl(entries: List[dict]) -> str:

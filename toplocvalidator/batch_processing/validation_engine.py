@@ -13,7 +13,7 @@ from vllm.model_executor.model_loader.loader import _process_weights_after_loadi
 if TYPE_CHECKING:
     from multiprocessing import Queue
     from multiprocessing.synchronize import Event
-    from leviticus.file_processing import InferenceEntry
+    from toplocvalidator.file_processing import InferenceEntry
     import vllm
 
 logger = logging.getLogger("ValidationEngine")
