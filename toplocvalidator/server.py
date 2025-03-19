@@ -1,4 +1,4 @@
-"""Web server module for the Leviticus package."""
+"""Web server module for the TopLoc Validator package."""
 
 from fastapi import FastAPI, HTTPException, Depends, Security
 import asyncio
@@ -7,17 +7,17 @@ import logging
 from pydantic import BaseModel
 import argparse
 from contextlib import asynccontextmanager
-from leviticus.validation_server import (
+from toplocvalidator.validation_server import (
     ValidationServer,
     ValidationStatus,
 )
-from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.validation_flow import (
+from toplocvalidator.batch_processing.validation_engine import ValidationEngine
+from toplocvalidator.validation_flow import (
     validate_file,
     initialize_gcp_bucket,
     delete_accepted_flag,
 )
-from leviticus import env
+from toplocvalidator import env
 import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
@@ -48,7 +48,7 @@ async def verify_token(
     Raises:
     - HTTPException: If the token is invalid
     """
-    if env.LEVITICUS_AUTH_TOKEN == "":
+    if env.TOPLOCVALIDATOR_AUTH_TOKEN == "":
         return credentials.credentials
     if not credentials or not credentials.credentials:
         raise HTTPException(
@@ -56,7 +56,7 @@ async def verify_token(
             detail="Unauthorized. Please provide a valid authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if credentials.credentials != env.LEVITICUS_AUTH_TOKEN:
+    if credentials.credentials != env.TOPLOCVALIDATOR_AUTH_TOKEN:
         raise HTTPException(
             status_code=403,
             detail="Forbidden. The authentication token is incorrect.",

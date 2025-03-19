@@ -1,10 +1,10 @@
 import os
 from toploc.utils import sha256sum
-from leviticus import env
-from leviticus.validation_server import ValidationStatus
-from leviticus.batch_processing.validation_engine import ValidationEngine
-from leviticus.file_retrieval.gcp import GcpBucket
-from leviticus.file_processing import batch_from_jsonl, batch_from_parquet
+from toplocvalidator import env
+from toplocvalidator.validation_server import ValidationStatus
+from toplocvalidator.batch_processing.validation_engine import ValidationEngine
+from toplocvalidator.file_retrieval.gcp import GcpBucket
+from toplocvalidator.file_processing import batch_from_jsonl, batch_from_parquet
 import logging
 from typing import Optional
 from google.api_core.exceptions import NotFound

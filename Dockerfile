@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir uv
 
 # Copy the package and dependency files
 COPY pyproject.toml uv.lock ./
-COPY leviticus/ ./leviticus/
+COPY toplocvalidator/ ./toplocvalidator/
 COPY README.md ./
 
 # Install dependencies using uv sync
@@ -21,5 +21,5 @@ EXPOSE 8000
 # Command to run the server
 # Using --host 0.0.0.0 to make it accessible outside container
 # Default validation time of 5 seconds, can be overridden with docker run command
-ENTRYPOINT ["uv", "run", "python", "-m", "leviticus.server"]
+ENTRYPOINT ["uv", "run", "python", "-m", "toplocvalidator.server"]
 CMD ["--debug-validation-time", "5.0"] 

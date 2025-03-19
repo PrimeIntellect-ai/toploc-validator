@@ -4,20 +4,20 @@ import os
 
 if TYPE_CHECKING:
     SKIP_FILESHA_CHECK: bool = False
-    TMP_DIR: Path = Path("/tmp/leviticus")
+    TMP_DIR: Path = Path("/tmp/toplocvalidator")
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
-    LEVITICUS_AUTH_TOKEN: str = ""
+    TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
-    "TMP_DIR": lambda: Path(os.getenv("TMP_DIR", "/tmp/leviticus")),
+    "TMP_DIR": lambda: Path(os.getenv("TMP_DIR", "/tmp/toplocvalidator")),
     "DISABLE_CACHING": lambda: os.getenv("DISABLE_CACHING", "false").lower()
     in ["true", "1", "yes", "y"],
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
-    "LEVITICUS_AUTH_TOKEN": lambda: os.getenv("LEVITICUS_AUTH_TOKEN", ""),
+    "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
 }
 
 

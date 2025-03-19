@@ -1,4 +1,4 @@
-# Leviticus
+# TopLoc Validator
 
 An inference validation server with a REST API interface.
 
@@ -14,8 +14,8 @@ uv pip install -e .
 
 ### Docker
 ```bash
-docker build -t leviticus .
-docker run -p 8000:8000 leviticus
+docker build -t toplocvalidator .
+docker run -p 8000:8000 toplocvalidator
 ```
 
 ## Quick Start
@@ -23,7 +23,7 @@ docker run -p 8000:8000 leviticus
 Pull and run the Docker image:
 ```bash
 # Pull the latest image
-docker pull primeintellect/leviticus:latest
+docker pull primeintellect/toplocvalidator:latest
 
 # Set the GCP credentials
 export GCP_CREDENTIALS=ewog...fQo=
@@ -31,7 +31,7 @@ export GCP_CREDENTIALS=ewog...fQo=
 # Run the server to validate DeepSeek-R1-Distill-Qwen-1.5B on the toploc-testing/run0 GCP bucket
 docker run --gpus all -p 8000:8000 \
 	-e GCP_CREDENTIALS=$GCP_CREDENTIALS \
-	primeintellect/leviticus:latest \
+	primeintellect/toplocvalidator:latest \
 	--model-path deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
 	--gcp-path toploc-testing/run0
 ```
@@ -41,10 +41,10 @@ docker run --gpus all -p 8000:8000 \
 The following environment variables can be used to configure the server:
 
 - `SKIP_FILESHA_CHECK`: Skip SHA verification of files (default: false)
-- `TMP_DIR`: Directory for temporary files (default: /tmp/leviticus)
+- `TMP_DIR`: Directory for temporary files (default: /tmp/toplocvalidator)
 - `DISABLE_CACHING`: Disable caching of validation results (default: false)
 - `USE_STEP_RELOAD`: Enable step-by-step model reloading (default: false)
-- `LEVITICUS_AUTH_TOKEN`: Authentication token for API requests (default: empty)
+- `TOPLOCVALIDATOR_AUTH_TOKEN`: Authentication token for API requests (default: empty)
 
 ## Usage
 
@@ -53,7 +53,7 @@ The following environment variables can be used to configure the server:
 #### Local Development
 
 ```bash
-leviticus [--debug-validation-time SECONDS] [--port PORT]
+toplocvalidator [--debug-validation-time SECONDS] [--port PORT]
 ```
 
 Options:
@@ -68,7 +68,7 @@ Options:
 ```bash
 docker run -p 8000:8000 \
 	-e GCP_CREDENTIALS=$GCP_CREDENTIALS \
-	leviticus \
+	toplocvalidator \
 	--model-path deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B \
 	--gcp-path toploc-testing/run0
 ```

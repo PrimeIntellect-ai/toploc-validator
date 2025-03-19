@@ -1,7 +1,7 @@
 [project]
-name = "leviticus"
+name = "toplocvalidator"
 dynamic = ["version"]
-description = "Leviticus"
+description = "TopLoc Validator"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -32,17 +32,17 @@ dev-dependencies = [
 ]
 
 [project.scripts]
-leviticus = "leviticus.server:main"
+toplocvalidator = "toplocvalidator.server:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "leviticus/__init__.py"
+path = "toplocvalidator/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["leviticus"]
+packages = ["toplocvalidator"]
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

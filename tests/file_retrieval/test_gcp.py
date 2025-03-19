@@ -1,7 +1,7 @@
 import os
 import tempfile
 import pytest
-from leviticus.file_retrieval.gcp import GcpBucket
+from toplocvalidator.file_retrieval.gcp import GcpBucket
 
 
 @pytest.fixture
