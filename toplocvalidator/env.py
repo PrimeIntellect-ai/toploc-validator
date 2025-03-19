@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
+    GCP_CREDENTIALS: str = ""
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -18,6 +19,7 @@ _env = {
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
+    "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
 }
 
 
