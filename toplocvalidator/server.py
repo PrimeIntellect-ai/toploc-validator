@@ -18,6 +18,7 @@ from toplocvalidator.validation_flow import (
     delete_accepted_flag,
 )
 from toplocvalidator import env
+from toplocvalidator.shardcast_downloader import run_main_bg
 import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
@@ -69,6 +70,10 @@ async def verify_token(
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
+    if env.SHARDCAST_SERVERS:
+        shardcast_process = run_main_bg(servers=env.SHARDCAST_SERVERS, output_dir=env.SHARDCAST_OUTPUT_DIR, versions_to_keep=env.SHARDCAST_VERSIONS_TO_KEEP, backlog_version=env.SHARDCAST_BACKLOG_VERSION)
+    else:
+        shardcast_process = None
     yield
     # Shutdown
     logger.info(f"Cleaning up temporary directory: {env.TMP_DIR}")
@@ -78,7 +83,12 @@ async def lifespan(app: FastAPI):
             logger.info("Temporary directory cleaned up successfully")
     except Exception as e:
         logger.error(f"Error cleaning up temporary directory: {e}")
-
+    if shardcast_process:
+        shardcast_process.terminate()
+        import os
+        import signal
+        os.kill(shardcast_process.pid, signal.SIGKILL)
+        shardcast_process.join()
 
 app = FastAPI(lifespan=lifespan)
 
