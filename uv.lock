@@ -952,53 +952,6 @@ wheels = [
 ]
 
 [[package]]
-name = "toplocvalidator"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi", extra = ["standard"] },
-    { name = "pyarrow" },
-    { name = "toploc" },
-    { name = "torch" },
-    { name = "transformers" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "vllm" },
-]
-
-[package.optional-dependencies]
-gcp = [
-    { name = "google-cloud-storage" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", extras = ["standard"] },
-    { name = "google-cloud-storage", marker = "extra == 'gcp'" },
-    { name = "pyarrow" },
-    { name = "toploc", specifier = ">=0.0.7" },
-    { name = "torch" },
-    { name = "transformers" },
-    { name = "uvicorn", extras = ["standard"] },
-    { name = "vllm" },
-]
-provides-extras = ["gcp"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[[package]]
 name = "llvmlite"
 version = "0.43.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2345,6 +2298,15 @@ wheels = [
 ]
 
 [[package]]
+name = "shardcast"
+version = "0.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a1/b8/c2d10835a5f49baf13ceb1b9a4435f92ac90c5e03ea427422cb5f8ecd814/shardcast-0.1.2.tar.gz", hash = "sha256:b49dfaf0b1f215c75b2296d7446730c91051807d69acaac99b2c2df92da36d8f", size = 18824 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/35/9f448194c44f5b0e1e3afea448185b16e870b61d049c2c1604a991192eae/shardcast-0.1.2-py3-none-any.whl", hash = "sha256:e77041c4dd427520d4c0dba709d781452111d0c9aaa00af9de7653d8c4b6f292", size = 23122 },
+]
+
+[[package]]
 name = "shellingham"
 version = "1.5.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2464,6 +2426,55 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/e2/d5ac3a7f157f2ada7808711df5114ea50a11f8611e585796fac209f9ac49/toploc-0.0.7-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:fbc9b9fcfa3daa5fd310e7aefa2b50b5c48184c14fe092be9bc53e83ba82c6cd", size = 5419941 },
     { url = "https://files.pythonhosted.org/packages/30/0f/3b54cb2b0df7eefa88c5271036ba92b8d56a5a82cb0c16a71cfbaf37d318/toploc-0.0.7-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:9dac5de0caf59692fea187042187ebdc0cc62e87a67c12ff1b45c396159db04a", size = 5370261 },
     { url = "https://files.pythonhosted.org/packages/aa/8b/77eb9c9d84708e38c956165c471859b690bdb7fb8c21dec43f24cf04c41f/toploc-0.0.7-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4c4903d9c3b16a31a70060aabcb8650b334e6fc810a60a952b2a37e8aea65288", size = 5423333 },
+]
+
+[[package]]
+name = "toplocvalidator"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi", extra = ["standard"] },
+    { name = "pyarrow" },
+    { name = "shardcast" },
+    { name = "toploc" },
+    { name = "torch" },
+    { name = "transformers" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "vllm" },
+]
+
+[package.optional-dependencies]
+gcp = [
+    { name = "google-cloud-storage" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", extras = ["standard"] },
+    { name = "google-cloud-storage", marker = "extra == 'gcp'" },
+    { name = "pyarrow" },
+    { name = "shardcast" },
+    { name = "toploc", specifier = ">=0.0.7" },
+    { name = "torch" },
+    { name = "transformers" },
+    { name = "uvicorn", extras = ["standard"] },
+    { name = "vllm" },
+]
+provides-extras = ["gcp"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
 ]
 
 [[package]]
