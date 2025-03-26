@@ -24,10 +24,18 @@ _env = {
     in ["true", "1", "yes", "y"],
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
-    "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",") if os.getenv("SHARDCAST_SERVERS", "") else None,
-    "SHARDCAST_OUTPUT_DIR": lambda: Path(os.getenv("SHARDCAST_OUTPUT_DIR", "/tmp/shardcast")),
-    "SHARDCAST_VERSIONS_TO_KEEP": lambda: int(os.getenv("SHARDCAST_VERSIONS_TO_KEEP", "-1")),
-    "SHARDCAST_BACKLOG_VERSION": lambda: int(os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")),
+    "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",")
+    if os.getenv("SHARDCAST_SERVERS", "")
+    else None,
+    "SHARDCAST_OUTPUT_DIR": lambda: Path(
+        os.getenv("SHARDCAST_OUTPUT_DIR", "/tmp/shardcast")
+    ),
+    "SHARDCAST_VERSIONS_TO_KEEP": lambda: int(
+        os.getenv("SHARDCAST_VERSIONS_TO_KEEP", "-1")
+    ),
+    "SHARDCAST_BACKLOG_VERSION": lambda: int(
+        os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")
+    ),
 }
 
 

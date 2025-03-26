@@ -8,7 +8,6 @@ import logging
 import asyncio
 import multiprocessing as mp
 import time
-import torch
 from vllm.model_executor.model_loader.loader import _process_weights_after_loading
 from toplocvalidator import env
 
@@ -117,7 +116,9 @@ def _validation_worker(
             entry = val_input.entry
             step = val_input.step
             if step is not None and step != current_step:
-                reload_model_weights(llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors")
+                reload_model_weights(
+                    llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
+                )
                 current_step = step
 
             # We need to -1 because the last token has no hidden state.
