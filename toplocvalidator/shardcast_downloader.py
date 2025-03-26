@@ -32,11 +32,11 @@ def main(
         available_versions = sorted(
             [int(x[1:]) for x in client.list_available_versions().keys()]
         )
-        version = available_versions[-1]
         if not available_versions:
             logger.warning("No versions available")
             time.sleep(POLL_INTERVAL)
             continue
+        version = available_versions[-1]
         if version <= backlog_version:
             backlog_version = -1
         if backlog_version != -1:
