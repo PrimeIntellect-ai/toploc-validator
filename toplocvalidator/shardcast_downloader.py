@@ -57,9 +57,13 @@ def main(
         # 3. Download the version
         logger.info(f"Downloading version {version}")
         start = time.time()
-        filepath = client.download_version(f"v{version}", str(safetensors_filepath))
-        logger.info(f"Downloaded in {time.time() - start} seconds")
-
+        try:
+            filepath = client.download_version(f"v{version}", str(safetensors_filepath))
+            logger.info(f"Downloaded in {time.time() - start} seconds")
+        except Exception as e:
+            logger.error(f"Error downloading version {version}: {e}")
+            time.sleep(POLL_INTERVAL)
+            continue
         # 4. Make stable file if successful and delete expired versions
         if filepath is not None:
             (output_dir / f"step_{version}/stable").touch()
