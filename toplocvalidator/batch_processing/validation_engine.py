@@ -2,6 +2,7 @@ from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any
 from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
+from safetensors.torch import safe_open
 from toploc import verify_proofs
 import logging
 import asyncio
@@ -9,6 +10,7 @@ import multiprocessing as mp
 import time
 import torch
 from vllm.model_executor.model_loader.loader import _process_weights_after_loading
+from toplocvalidator import env
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
@@ -27,7 +29,10 @@ def reload_model_weights(llm: "vllm.LLM", ckpt_path: str):
     # Access the internal model from vLLM
     model = llm.llm_engine.model_executor.driver_worker.model_runner.model
     # Load state dict
-    state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+    state_dict = {}
+    with safe_open(ckpt_path, framework="pt", device="cpu") as f:
+        for key in f.keys():
+            state_dict[key] = f.get_tensor(key)
 
     # Create a better weight iterator that filters out empty keys and handles prefixes
     def weights_iterator():
@@ -115,7 +120,7 @@ def _validation_worker(
             entry = val_input.entry
             step = val_input.step
             if step is not None and step != current_step:
-                reload_model_weights(llm, f"step_{step}.pt")
+                reload_model_weights(llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors")
                 current_step = step
 
             # We need to -1 because the last token has no hidden state.
