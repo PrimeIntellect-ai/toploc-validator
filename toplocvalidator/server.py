@@ -90,10 +90,10 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Error cleaning up temporary directory: {e}")
     if shardcast_process:
-        shardcast_process.terminate()
         import os
         import signal
 
+        # SIGTERM is not working, so we use SIGKILL
         os.kill(shardcast_process.pid, signal.SIGKILL)
         shardcast_process.join()
 
