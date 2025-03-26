@@ -9,6 +9,10 @@ if TYPE_CHECKING:
     USE_STEP_RELOAD: bool = False
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
+    SHARDCAST_SERVERS: list[str] | None = None
+    SHARDCAST_OUTPUT_DIR: Path = Path("/tmp/shardcast")
+    SHARDCAST_VERSIONS_TO_KEEP: int = -1
+    SHARDCAST_BACKLOG_VERSION: int = -1
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -20,6 +24,10 @@ _env = {
     in ["true", "1", "yes", "y"],
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
+    "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",") if os.getenv("SHARDCAST_SERVERS", "") else None,
+    "SHARDCAST_OUTPUT_DIR": lambda: Path(os.getenv("SHARDCAST_OUTPUT_DIR", "/tmp/shardcast")),
+    "SHARDCAST_VERSIONS_TO_KEEP": lambda: int(os.getenv("SHARDCAST_VERSIONS_TO_KEEP", "-1")),
+    "SHARDCAST_BACKLOG_VERSION": lambda: int(os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")),
 }
 
 
