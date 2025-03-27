@@ -33,7 +33,7 @@ def set_accepted_flag(filepath: str) -> None:
     """Set the accepted flag for the given filepath."""
     # Right now we just push a flag file to the bucket
     with open(env.TMP_DIR / f"{filepath}.accepted", "w") as f:
-        f.write("")
+        f.write("1")
     gcp_bucket.push(
         env.TMP_DIR / f"{filepath}.accepted", _get_accepted_flag_path(filepath)
     )
@@ -93,6 +93,8 @@ async def validate_file(
                 if filepath.startswith("step_")
                 else None
             )
+            # TODO: We cant go back to -1 atm
+            step = max(step - env.STEP_RELOAD_ASYNC, -1)
         else:
             step = None
 
