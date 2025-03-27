@@ -7,8 +7,14 @@ if TYPE_CHECKING:
     TMP_DIR: Path = Path("/tmp/toplocvalidator")
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
+    ASYNC_LEVEL: int = 1
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
+    SHARDCAST_SERVERS: list[str] | None = None
+    SHARDCAST_OUTPUT_DIR: Path = Path("/tmp/shardcast")
+    SHARDCAST_VERSIONS_TO_KEEP: int = -1
+    SHARDCAST_BACKLOG_VERSION: int = -1
+    DEBUG_ALWAYS_ACCEPT: bool = False
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -18,8 +24,23 @@ _env = {
     in ["true", "1", "yes", "y"],
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
+    "ASYNC_LEVEL": lambda: int(os.getenv("ASYNC_LEVEL", "1")),
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
+    "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",")
+    if os.getenv("SHARDCAST_SERVERS", "")
+    else None,
+    "SHARDCAST_OUTPUT_DIR": lambda: Path(
+        os.getenv("SHARDCAST_OUTPUT_DIR", "/tmp/shardcast")
+    ),
+    "SHARDCAST_VERSIONS_TO_KEEP": lambda: int(
+        os.getenv("SHARDCAST_VERSIONS_TO_KEEP", "-1")
+    ),
+    "SHARDCAST_BACKLOG_VERSION": lambda: int(
+        os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")
+    ),
+    "DEBUG_ALWAYS_ACCEPT": lambda: os.getenv("DEBUG_ALWAYS_ACCEPT", "false").lower()
+    in ["true", "1", "yes", "y"],
 }
 
 

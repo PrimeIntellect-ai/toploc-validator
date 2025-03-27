@@ -8,7 +8,7 @@ TEST_TOKEN = "test_token"
 def test_multiple_concurrent_validations():
     """Test handling multiple concurrent validation requests"""
     headers = {"Authorization": f"Bearer {TEST_TOKEN}"}
-    
+
     response = requests.get(f"{HOST}/", headers=headers)
     assert response.status_code == 200
 
@@ -18,7 +18,7 @@ def test_multiple_concurrent_validations():
         json={
             "file_sha": "835913f1afb779f4dc05d95e2fa4c13474cf64450c88878e9bc00d444e0dc71b"
         },
-        headers=headers
+        headers=headers,
     )
     assert response1.status_code == 200
 
@@ -27,7 +27,7 @@ def test_multiple_concurrent_validations():
         json={
             "file_sha": "dda4cc941136943f13560e421b23cd0a527b6a11a969ac083988c82a10e12b71"
         },
-        headers=headers
+        headers=headers,
     )
     assert response2.status_code == 200
 
@@ -37,7 +37,7 @@ def test_multiple_concurrent_validations():
         json={
             "file_sha": "76af4399e2c34864f362e9ec13336dd27e48586d27bf258495c1760be0cf6531"
         },
-        headers=headers
+        headers=headers,
     )
     assert response3.status_code == 200
 
@@ -45,15 +45,15 @@ def test_multiple_concurrent_validations():
     while True:
         status1 = requests.get(
             f"{HOST}/status/step_0/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl",
-            headers=headers
+            headers=headers,
         )
         status2 = requests.get(
             f"{HOST}/status/step_0/out_18801962-5b97-421c-899e-b3b586498528.jsonl",
-            headers=headers
+            headers=headers,
         )
         status3 = requests.get(
             f"{HOST}/status/step_0/out_f1871375-25f4-4ef3-bc4a-52fb8e1320da.jsonl",
-            headers=headers
+            headers=headers,
         )
 
         assert status1.status_code == 200
@@ -71,35 +71,35 @@ def test_multiple_concurrent_validations():
     # Invalidate the file
     response = requests.post(
         f"{HOST}/invalidate/step_0/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl",
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 200
     assert response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
         f"{HOST}/invalidate/step_0/out_e7d1e196-b360-40fb-9308-36c82bf1e2f3.jsonl",
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 200
     assert not response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
         f"{HOST}/invalidate/step_0/out_18801962-5b97-421c-899e-b3b586498528.jsonl",
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 200
     assert not response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
         f"{HOST}/invalidate/step_0/out_f1871375-25f4-4ef3-bc4a-52fb8e1320da.jsonl",
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 200
     assert response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
         f"{HOST}/invalidate/step_0/out_f1871375-25f4-4ef3-bc4a-52fb8e1320da.jsonl",
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 200
     assert not response.json()["message"].startswith("Invalidated")
@@ -110,15 +110,12 @@ def test_missing_file_sha():
     response = requests.post(
         f"{HOST}/validate/step_0/out_39c1b4da-ad27-4eee-8960-97d3f722e67c.jsonl",
         json={},
-        headers=headers
+        headers=headers,
     )
     assert response.status_code == 422
 
 
 def test_not_found():
     headers = {"Authorization": f"Bearer {TEST_TOKEN}"}
-    response = requests.get(
-        f"{HOST}/status/step_0/out_kwafhkwhfkw",
-        headers=headers
-    )
+    response = requests.get(f"{HOST}/status/step_0/out_kwafhkwhfkw", headers=headers)
     assert response.status_code == 404

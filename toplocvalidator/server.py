@@ -18,6 +18,7 @@ from toplocvalidator.validation_flow import (
     delete_accepted_flag,
 )
 from toplocvalidator import env
+from toplocvalidator.shardcast_downloader import run_main_bg
 import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
@@ -32,19 +33,20 @@ validation_engine = None
 # Add security scheme
 security = HTTPBearer()
 
+
 # Add authentication dependency
 async def verify_token(
-    credentials: Annotated[HTTPAuthorizationCredentials, Security(security)]
+    credentials: Annotated[HTTPAuthorizationCredentials, Security(security)],
 ) -> str:
     """
     Verify the authentication token.
-    
+
     Parameters:
     - credentials (HTTPAuthorizationCredentials): The credentials containing the bearer token
-    
+
     Returns:
     - str: The verified token
-    
+
     Raises:
     - HTTPException: If the token is invalid
     """
@@ -69,6 +71,15 @@ async def verify_token(
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
+    if env.SHARDCAST_SERVERS:
+        shardcast_process = run_main_bg(
+            servers=env.SHARDCAST_SERVERS,
+            output_dir=env.SHARDCAST_OUTPUT_DIR,
+            versions_to_keep=env.SHARDCAST_VERSIONS_TO_KEEP,
+            backlog_version=env.SHARDCAST_BACKLOG_VERSION,
+        )
+    else:
+        shardcast_process = None
     yield
     # Shutdown
     logger.info(f"Cleaning up temporary directory: {env.TMP_DIR}")
@@ -78,6 +89,13 @@ async def lifespan(app: FastAPI):
             logger.info("Temporary directory cleaned up successfully")
     except Exception as e:
         logger.error(f"Error cleaning up temporary directory: {e}")
+    if shardcast_process:
+        import os
+        import signal
+
+        # SIGTERM is not working, so we use SIGKILL
+        os.kill(shardcast_process.pid, signal.SIGKILL)
+        shardcast_process.join()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -126,7 +144,7 @@ class ValidationRequest(BaseModel):
 async def post_validate(
     filepath: str,
     file_data: ValidationRequest,
-    token: Annotated[str, Depends(verify_token)]
+    token: Annotated[str, Depends(verify_token)],
 ):
     """
     Start validation process for a file.
@@ -159,10 +177,7 @@ async def post_validate(
 
 
 @app.post("/invalidate/{filepath:path}")
-async def invalidate_file(
-    filepath: str,
-    token: Annotated[str, Depends(verify_token)]
-):
+async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_token)]):
     """
     Invalidate a previously validated file.
 
@@ -177,8 +192,7 @@ async def invalidate_file(
 
 @app.get("/status/{filepath:path}")
 async def get_validation_status(
-    filepath: str,
-    token: Annotated[str, Depends(verify_token)]
+    filepath: str, token: Annotated[str, Depends(verify_token)]
 ):
     """
     Get the current validation status of a file.
@@ -197,9 +211,7 @@ async def get_validation_status(
 
 
 @app.get("/")
-async def root(
-    token: Annotated[str, Depends(verify_token)]
-):
+async def root(token: Annotated[str, Depends(verify_token)]):
     """
     Root endpoint to check if the server is running.
     """
