@@ -149,8 +149,8 @@ def _validation_worker(
                 topk=config.topk,
                 skip_prefill=True,
             )
-            logger.info(f"Results: {results}")
             if env.DEBUG_ALWAYS_ACCEPT:
+                logger.info(f"Results: {results}")
                 rid_to_output[entry.rid] = (True, None)
                 rid_to_event[entry.rid].set()
                 continue
@@ -158,6 +158,7 @@ def _validation_worker(
             # Check toploc proofs
             for result in results:
                 if result.exp_mismatches > config.exp_mismatch_threshold:
+                    logger.info(f"Results: {results}")
                     rid_to_output[entry.rid] = (
                         False,
                         f"Exp mismatch above {config.exp_mismatch_threshold}",
@@ -165,6 +166,7 @@ def _validation_worker(
                     rid_to_event[entry.rid].set()
                     break
                 if result.mant_err_mean > config.mant_mean_threshold:
+                    logger.info(f"Results: {results}")
                     rid_to_output[entry.rid] = (
                         False,
                         f"Mantissa error mean above {config.mant_mean_threshold}",
@@ -172,6 +174,7 @@ def _validation_worker(
                     rid_to_event[entry.rid].set()
                     break
                 if result.mant_err_median > config.mant_median_threshold:
+                    logger.info(f"Results: {results}")
                     rid_to_output[entry.rid] = (
                         False,
                         f"Mantissa error median above {config.mant_median_threshold}",
