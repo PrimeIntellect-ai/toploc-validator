@@ -105,7 +105,7 @@ def _validation_worker(
 
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
-    current_step = -1
+    current_step = 0
 
     while True:
         try:
