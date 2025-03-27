@@ -16,7 +16,7 @@ dependencies = [
     "transformers",
     "vllm",
     "pyarrow",
-    "shardcast",
+    "shardcast>=0.1.4",
 ]
 
 [project.optional-dependencies]
