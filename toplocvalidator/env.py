@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     TMP_DIR: Path = Path("/tmp/toplocvalidator")
     DISABLE_CACHING: bool = False
     USE_STEP_RELOAD: bool = False
-    STEP_RELOAD_ASYNC: int = 1
+    ASYNC_LEVEL: int = 1
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
     SHARDCAST_SERVERS: list[str] | None = None
@@ -24,7 +24,7 @@ _env = {
     in ["true", "1", "yes", "y"],
     "USE_STEP_RELOAD": lambda: os.getenv("USE_STEP_RELOAD", "false").lower()
     in ["true", "1", "yes", "y"],
-    "STEP_RELOAD_ASYNC": lambda: int(os.getenv("STEP_RELOAD_ASYNC", "1")),
+    "ASYNC_LEVEL": lambda: int(os.getenv("ASYNC_LEVEL", "1")),
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
     "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",")

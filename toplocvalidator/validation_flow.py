@@ -93,8 +93,8 @@ async def validate_file(
                 if filepath.startswith("step_")
                 else None
             )
-            # TODO: We cant go back to -1 atm
-            step = max(step - env.STEP_RELOAD_ASYNC, -1)
+            # TODO: We cant go back to 0 atm
+            step = max(step - env.ASYNC_LEVEL, 0)
         else:
             step = None
 
