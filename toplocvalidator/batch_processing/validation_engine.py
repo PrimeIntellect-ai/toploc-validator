@@ -149,6 +149,11 @@ def _validation_worker(
                 topk=config.topk,
                 skip_prefill=True,
             )
+            logger.info(f"Results: {results}")
+            if env.DEBUG_ALWAYS_ACCEPT:
+                rid_to_output[entry.rid] = (True, None)
+                rid_to_event[entry.rid].set()
+                continue
 
             # Check toploc proofs
             for result in results:

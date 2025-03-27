@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     SHARDCAST_OUTPUT_DIR: Path = Path("/tmp/shardcast")
     SHARDCAST_VERSIONS_TO_KEEP: int = -1
     SHARDCAST_BACKLOG_VERSION: int = -1
+    DEBUG_ALWAYS_ACCEPT: bool = False
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -38,6 +39,8 @@ _env = {
     "SHARDCAST_BACKLOG_VERSION": lambda: int(
         os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")
     ),
+    "DEBUG_ALWAYS_ACCEPT": lambda: os.getenv("DEBUG_ALWAYS_ACCEPT", "false").lower()
+    in ["true", "1", "yes", "y"],
 }
 
 
