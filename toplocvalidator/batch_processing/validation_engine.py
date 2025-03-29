@@ -80,7 +80,7 @@ class ValidationConfig:
 
 @dataclass
 class ValidationInput:
-    entry: "InferenceEntry"
+    entries: "list[InferenceEntry]"
     step: Optional[int] = None
 
 
@@ -113,7 +113,7 @@ def _validation_worker(
             if val_input is None:  # Shutdown signal
                 break
 
-            entry = val_input.entry
+            entries = val_input.entries
             step = val_input.step
             if step is not None and step != current_step:
                 reload_model_weights(
@@ -121,66 +121,71 @@ def _validation_worker(
                 )
                 current_step = step
 
-            # We need to -1 because the last token has no hidden state.
-            # We also need to + decode_batch_size - 1 to round up.
-            if (
-                len(entry.output_ids) + config.decode_batch_size - 2
-            ) // config.decode_batch_size != len(entry.proofs):
-                rid_to_output[entry.rid] = (
-                    False,
-                    "Output length does not match number of proofs",
+            for entry in entries:
+                # We need to -1 because the last token has no hidden state.
+                # We also need to + decode_batch_size - 1 to round up.
+                if (
+                    len(entry.output_ids) + config.decode_batch_size - 2
+                ) // config.decode_batch_size != len(entry.proofs):
+                    rid_to_output[entries[0].rid] = (
+                        False,
+                        "Output length does not match number of proofs",
+                    )
+                    rid_to_event[entries[0].rid].set()
+                    continue
+
+                # Prefill
+                token_input = vllm.TokensPrompt(
+                    prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1]
                 )
-                rid_to_event[entry.rid].set()
-                continue
+                llm.generate(
+                    token_input,
+                    sampling_params=vllm.SamplingParams(max_tokens=1),
+                    use_tqdm=env.ENABLE_VLLM_TQDM,
+                )
+                assert len(saved_activations) == 1
+                hidden_states = saved_activations[0][len(entry.prompt_ids) :]
+                saved_activations.clear()
 
-            # Prefill
-            token_input = vllm.TokensPrompt(
-                prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1]
-            )
-            llm.generate(token_input, sampling_params=vllm.SamplingParams(max_tokens=1))
-            assert len(saved_activations) == 1
-            hidden_states = saved_activations[0][len(entry.prompt_ids) :]
-            saved_activations.clear()
+                results = verify_proofs(
+                    hidden_states,
+                    entry.proofs,
+                    decode_batching_size=config.decode_batch_size,
+                    topk=config.topk,
+                    skip_prefill=True,
+                )
+                if env.DEBUG_ALWAYS_ACCEPT:
+                    logger.info(f"Results: {results}")
+                    rid_to_output[entries[0].rid] = (True, None)
+                    rid_to_event[entries[0].rid].set()
+                    continue
 
-            results = verify_proofs(
-                hidden_states,
-                entry.proofs,
-                decode_batching_size=config.decode_batch_size,
-                topk=config.topk,
-                skip_prefill=True,
-            )
-            if env.DEBUG_ALWAYS_ACCEPT:
-                logger.info(f"Results: {results}")
-                rid_to_output[entry.rid] = (True, None)
-                rid_to_event[entry.rid].set()
-                continue
-
-            # Check toploc proofs
-            for result in results:
-                if result.exp_mismatches > config.exp_mismatch_threshold:
-                    logger.info(f"Results: {results}")
-                    rid_to_output[entry.rid] = (
-                        False,
-                        f"Exp mismatch above {config.exp_mismatch_threshold}",
-                    )
-                    rid_to_event[entry.rid].set()
-                    break
-                if result.mant_err_mean > config.mant_mean_threshold:
-                    logger.info(f"Results: {results}")
-                    rid_to_output[entry.rid] = (
-                        False,
-                        f"Mantissa error mean above {config.mant_mean_threshold}",
-                    )
-                    rid_to_event[entry.rid].set()
-                    break
-                if result.mant_err_median > config.mant_median_threshold:
-                    logger.info(f"Results: {results}")
-                    rid_to_output[entry.rid] = (
-                        False,
-                        f"Mantissa error median above {config.mant_median_threshold}",
-                    )
-                    rid_to_event[entry.rid].set()
-                    break
+                # Check toploc proofs
+                for result in results:
+                    if result.exp_mismatches > config.exp_mismatch_threshold:
+                        logger.info(f"Results: {results}")
+                        rid_to_output[entries[0].rid] = (
+                            False,
+                            f"Exp mismatch above {config.exp_mismatch_threshold}",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        break
+                    if result.mant_err_mean > config.mant_mean_threshold:
+                        logger.info(f"Results: {results}")
+                        rid_to_output[entries[0].rid] = (
+                            False,
+                            f"Mantissa error mean above {config.mant_mean_threshold}",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        break
+                    if result.mant_err_median > config.mant_median_threshold:
+                        logger.info(f"Results: {results}")
+                        rid_to_output[entries[0].rid] = (
+                            False,
+                            f"Mantissa error median above {config.mant_median_threshold}",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        break
             else:
                 logger.info(
                     f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
@@ -189,15 +194,19 @@ def _validation_worker(
                 # Check logits
                 # logits = model.lm_head(hidden_states)
                 # probs = torch.softmax(logits, dim=-1)  # noqa
-                rid_to_output[entry.rid] = (True, None)
-                rid_to_event[entry.rid].set()
+                rid_to_output[entries[0].rid] = (True, None)
+                rid_to_event[entries[0].rid].set()
 
         except Exception as e:
-            rid_to_output[entry.rid] = (
+            # Note: We include the traceback to make it easier to debug and repr to make it easier to debug.
+            import traceback
+
+            traceback.print_exc()
+            rid_to_output[entries[0].rid] = (
                 False,
-                f"Validation error: {str(e)}",
+                f"Validation error: {repr(e)} {str(e)}",
             )
-            rid_to_event[entry.rid].set()
+            rid_to_event[entries[0].rid].set()
 
 
 # This is essentially a wrapper around the validation worker process to make validate_entry awaitable by the main event loop.
@@ -236,8 +245,8 @@ class ValidationEngine:
         )
         self.worker.start()
 
-    async def validate_entry(
-        self, entry: "InferenceEntry", step: Optional[int] = None
+    async def validate_entries(
+        self, entries: "list[InferenceEntry]", step: Optional[int] = None
     ) -> Tuple[bool, Optional[str]]:
         """Validate an inference entry asynchronously.
 
@@ -249,17 +258,19 @@ class ValidationEngine:
         """
         loop = asyncio.get_event_loop()
         # Send entry to worker process
-        self.rid_to_event[entry.rid] = self.manager.Event()
+        # Note: We use the first entry's rid to coordinate the validation of all entries.
+        # Probably better to refactor rid to an entries object but this works for now.
+        self.rid_to_event[entries[0].rid] = self.manager.Event()
         start_time = time.time()
         await loop.run_in_executor(
-            None, self.input_queue.put, ValidationInput(entry, step)
+            None, self.input_queue.put, ValidationInput(entries, step)
         )
         # Get result from worker process
-        await loop.run_in_executor(None, self.rid_to_event[entry.rid].wait)
+        await loop.run_in_executor(None, self.rid_to_event[entries[0].rid].wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
-        result = self.rid_to_output[entry.rid]
-        del self.rid_to_event[entry.rid]
-        del self.rid_to_output[entry.rid]
+        result = self.rid_to_output[entries[0].rid]
+        del self.rid_to_event[entries[0].rid]
+        del self.rid_to_output[entries[0].rid]
         return result
 
     def stop(self):
