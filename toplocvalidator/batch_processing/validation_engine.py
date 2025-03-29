@@ -140,7 +140,9 @@ def _validation_worker(
                     prompt_token_ids=entry.prompt_ids + entry.output_ids[:-1]
                 )
                 llm.generate(
-                    token_input, sampling_params=vllm.SamplingParams(max_tokens=1)
+                    token_input,
+                    sampling_params=vllm.SamplingParams(max_tokens=1),
+                    use_tqdm=env.ENABLE_VLLM_TQDM,
                 )
                 assert len(saved_activations) == 1
                 hidden_states = saved_activations[0][len(entry.prompt_ids) :]
@@ -197,9 +199,13 @@ def _validation_worker(
                 rid_to_event[entries[0].rid].set()
 
         except Exception as e:
+            # Note: We include the traceback to make it easier to debug and repr to make it easier to debug.
+            import traceback
+
+            traceback.print_exc()
             rid_to_output[entries[0].rid] = (
                 False,
-                f"Validation error: {str(e)}",
+                f"Validation error: {repr(e)} {str(e)}",
             )
             rid_to_event[entries[0].rid].set()
 
