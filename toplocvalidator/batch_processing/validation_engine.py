@@ -258,6 +258,8 @@ class ValidationEngine:
         """
         loop = asyncio.get_event_loop()
         # Send entry to worker process
+        # Note: We use the first entry's rid to coordinate the validation of all entries.
+        # Probably better to refactor rid to an entries object but this works for now.
         self.rid_to_event[entries[0].rid] = self.manager.Event()
         start_time = time.time()
         await loop.run_in_executor(
