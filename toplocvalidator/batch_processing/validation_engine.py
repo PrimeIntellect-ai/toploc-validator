@@ -110,7 +110,6 @@ def _validation_worker(
     while True:
         try:
             val_input = input_queue.get()
-            print(len(rid_to_output), len(rid_to_event))
             if val_input is None:  # Shutdown signal
                 break
 
