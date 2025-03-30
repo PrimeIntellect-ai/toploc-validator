@@ -25,7 +25,7 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
     assert is_valid
 
@@ -41,7 +41,7 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
     assert is_valid
 
@@ -58,7 +58,7 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
     assert is_valid
 
@@ -78,7 +78,7 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
     assert not is_valid
 
@@ -92,7 +92,7 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
     assert not is_valid
 
@@ -102,7 +102,7 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         proofs=[],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
     assert not is_valid
 
@@ -123,7 +123,7 @@ async def test_validate_entry_exp_intersection_failure(
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entry(entry)
+    is_valid, message = await validation_engine.validate_entries([entry, entry])
     assert message.startswith("Exp mismatch above")
     assert not is_valid
 

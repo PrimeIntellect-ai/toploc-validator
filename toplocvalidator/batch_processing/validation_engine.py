@@ -121,6 +121,7 @@ def _validation_worker(
                 )
                 current_step = step
 
+            failed = False
             for entry in entries:
                 # We need to -1 because the last token has no hidden state.
                 # We also need to + decode_batch_size - 1 to round up.
@@ -132,7 +133,8 @@ def _validation_worker(
                         "Output length does not match number of proofs",
                     )
                     rid_to_event[entries[0].rid].set()
-                    continue
+                    failed = True
+                    break
 
                 # Prefill
                 token_input = vllm.TokensPrompt(
@@ -158,7 +160,7 @@ def _validation_worker(
                     logger.info(f"Results: {results}")
                     rid_to_output[entries[0].rid] = (True, None)
                     rid_to_event[entries[0].rid].set()
-                    continue
+                    break
 
                 # Check toploc proofs
                 for result in results:
@@ -169,6 +171,7 @@ def _validation_worker(
                             f"Exp mismatch above {config.exp_mismatch_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
+                        failed = True
                         break
                     if result.mant_err_mean > config.mant_mean_threshold:
                         logger.info(f"Results: {results}")
@@ -177,6 +180,7 @@ def _validation_worker(
                             f"Mantissa error mean above {config.mant_mean_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
+                        failed = True
                         break
                     if result.mant_err_median > config.mant_median_threshold:
                         logger.info(f"Results: {results}")
@@ -185,8 +189,11 @@ def _validation_worker(
                             f"Mantissa error median above {config.mant_median_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
+                        failed = True
                         break
-            else:
+                if failed:
+                    break
+            if not failed:
                 logger.info(
                     f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                 )
