@@ -117,7 +117,11 @@ def _validation_worker(
             entries = val_input.entries
             step = val_input.step
             if step is not None and step != current_step:
-                # TODO: We should not error if the model is still downloading.
+                # We should not error if the model is still downloading.
+                # Lets wait for now
+                while not (env.SHARDCAST_OUTPUT_DIR / f"step_{step}/stable").exists():
+                    logger.info(f"Waiting for step {step} to be downloaded")
+                    time.sleep(1)
                 reload_model_weights(
                     llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
                 )
@@ -210,7 +214,6 @@ def _validation_worker(
             import traceback
 
             traceback.print_exc()
-            # TODO: We need to set the status to crashed instead of rejected.
             rid_to_output[entries[0].rid] = (
                 ValidationStatus.CRASHED,
                 f"Validation error: {repr(e)} {str(e)}",
