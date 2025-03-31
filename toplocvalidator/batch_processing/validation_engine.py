@@ -10,6 +10,7 @@ import multiprocessing as mp
 import time
 from vllm.model_executor.model_loader.loader import _process_weights_after_loading
 from toplocvalidator import env
+from toplocvalidator.validation_server import ValidationStatus
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
@@ -116,6 +117,7 @@ def _validation_worker(
             entries = val_input.entries
             step = val_input.step
             if step is not None and step != current_step:
+                # TODO: We should not error if the model is still downloading.
                 reload_model_weights(
                     llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
                 )
@@ -129,7 +131,7 @@ def _validation_worker(
                     len(entry.output_ids) + config.decode_batch_size - 2
                 ) // config.decode_batch_size != len(entry.proofs):
                     rid_to_output[entries[0].rid] = (
-                        False,
+                        ValidationStatus.REJECTED,
                         "Output length does not match number of proofs",
                     )
                     rid_to_event[entries[0].rid].set()
@@ -165,7 +167,7 @@ def _validation_worker(
                     if result.exp_mismatches > config.exp_mismatch_threshold:
                         logger.info(f"Results: {results}")
                         rid_to_output[entries[0].rid] = (
-                            False,
+                            ValidationStatus.REJECTED,
                             f"Exp mismatch above {config.exp_mismatch_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
@@ -174,7 +176,7 @@ def _validation_worker(
                     if result.mant_err_mean > config.mant_mean_threshold:
                         logger.info(f"Results: {results}")
                         rid_to_output[entries[0].rid] = (
-                            False,
+                            ValidationStatus.REJECTED,
                             f"Mantissa error mean above {config.mant_mean_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
@@ -183,7 +185,7 @@ def _validation_worker(
                     if result.mant_err_median > config.mant_median_threshold:
                         logger.info(f"Results: {results}")
                         rid_to_output[entries[0].rid] = (
-                            False,
+                            ValidationStatus.REJECTED,
                             f"Mantissa error median above {config.mant_median_threshold}",
                         )
                         rid_to_event[entries[0].rid].set()
@@ -200,7 +202,7 @@ def _validation_worker(
                 # Check logits
                 # logits = model.lm_head(hidden_states)
                 # probs = torch.softmax(logits, dim=-1)  # noqa
-                rid_to_output[entries[0].rid] = (True, None)
+                rid_to_output[entries[0].rid] = (ValidationStatus.ACCEPTED, None)
                 rid_to_event[entries[0].rid].set()
 
         except Exception as e:
@@ -208,8 +210,9 @@ def _validation_worker(
             import traceback
 
             traceback.print_exc()
+            # TODO: We need to set the status to crashed instead of rejected.
             rid_to_output[entries[0].rid] = (
-                False,
+                ValidationStatus.CRASHED,
                 f"Validation error: {repr(e)} {str(e)}",
             )
             rid_to_event[entries[0].rid].set()
@@ -253,14 +256,14 @@ class ValidationEngine:
 
     async def validate_entries(
         self, entries: "list[InferenceEntry]", step: Optional[int] = None
-    ) -> Tuple[bool, Optional[str]]:
+    ) -> Tuple[ValidationStatus, Optional[str]]:
         """Validate an inference entry asynchronously.
 
         Args:
             entry: The inference entry to validate
 
         Returns:
-            Tuple of (is_valid, error_message)
+            Tuple of (validation_status, error_message)
         """
         loop = asyncio.get_event_loop()
         # Send entry to worker process
