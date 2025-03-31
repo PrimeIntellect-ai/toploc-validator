@@ -3,6 +3,8 @@ import pytest
 from toploc import ProofPoly
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_processing import InferenceEntry
+from toplocvalidator.validation_server import ValidationStatus
+
 # NOTE: We arent checking the prefill for now so the prefill proofs are commented out
 # The reason is that prefix caching makes prefill hidden states inconsistent
 
@@ -25,9 +27,9 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
-    assert is_valid
+    assert status == ValidationStatus.ACCEPTED
 
     # The output_ids here is (32 * 2) + 1
     # There should only be 2 proofs because the last token produces no hidden states
@@ -41,9 +43,9 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
-    assert is_valid
+    assert status == ValidationStatus.ACCEPTED
 
     # The output_ids here is (32 * 2) + 2
     # There should only be 3 proofs because hidden state producing tokens are 65
@@ -58,9 +60,9 @@ async def test_validate_entry_success(validation_engine: ValidationEngine) -> No
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message is None
-    assert is_valid
+    assert status == ValidationStatus.ACCEPTED
 
 
 @pytest.mark.asyncio
@@ -78,9 +80,9 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
-    assert not is_valid
+    assert status == ValidationStatus.REJECTED
 
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
@@ -92,9 +94,9 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
-    assert not is_valid
+    assert status == ValidationStatus.REJECTED
 
     entry = InferenceEntry(
         prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
@@ -102,9 +104,9 @@ async def test_validate_entry_length_mismatch(validation_engine: ValidationEngin
         proofs=[],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message == "Output length does not match number of proofs"
-    assert not is_valid
+    assert status == ValidationStatus.REJECTED
 
 
 @pytest.mark.asyncio
@@ -123,10 +125,29 @@ async def test_validate_entry_exp_intersection_failure(
         ],
     )
 
-    is_valid, message = await validation_engine.validate_entries([entry, entry])
+    status, message = await validation_engine.validate_entries([entry, entry])
     assert message.startswith("Exp mismatch above")
-    assert not is_valid
+    assert status == ValidationStatus.REJECTED
 
+@pytest.mark.asyncio
+async def test_crashed_validation(
+    validation_engine: ValidationEngine,
+) -> None:
+    entry = InferenceEntry(
+        prompt_ids=["Meow", 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # ProofPoly.from_base64('/9lP0QbSMluBqOHYwfQp04Ov5ocV7cTTCbD9QLMUZLaqsdRCu9/Lg2o4skpnJE7+J6QitDrgL65dmESVt+d3gKv3x5zq4mBWEGhz6dV+OqtPxMMbAgoW6HWTn9IMpOF+LUkj17k3Y9B5BhB7axLqbDqOmdY9juINoXYHzITFNT7DKsUwfLOoOuqpaBYQcI3rqVHYwv+YaTSfej5bepb74UH3aKlkU/FmKAoX8K/V1EQ81N1WG7rooQihRaXqfUiG6QGfAqnKWj2TjIqdK+WmXVbiClECKd0yzI28I9MA5lvv2ehNXlGV+UfChPrfhcQjbF7Q/SHmfauAOrhn7wfQLj/t'),
+            ProofPoly.from_base64("/9kyDZA51DtxYutMrMdtnCSOax/2bynvrogYUiFlXD4gJAgQ0LWlkfNuK9N44Ta3NrX1bsJRkFVxZtGWVq/NsT656GBlFRFlHj/4v/miUGrPHibLqQFKfVbNTZxZcMSCCXpNYNco/boniybl2bOl2KTRN2NPgTcrr1ayOlx99Wb4JYsc3n4+iBqF7znlbcRXvBE1/ZCQYgdtL28x9L6J+ZmNMtAgEbi+lXR9Y1fCfcE+OPB6ZWmxBdiF3Vc7FSlxRLm6BOqowoNQU4qeMJ6uVn7vhOeW0J05sumSLmFB4GWcIyFN9OPNIC5SdUxqrHZn32m15B50UL+ehgD3NXv5wqg+"),
+            ProofPoly.from_base64("/9kmAAebkLa3vmwkeML5IOW/S7pN/2N3TYcJCxJ0Qt+KwU4bXLQyed1VJ+4zLwKeEoZRTWshEpY6H3+zPoUVQVi8YkIgr5TaA/Y67sGcHbYXYVY698aN4/KevlUwkwqDmQigCj/Cz6ai+dekKaszGDths4irOmJMsHi/lSMTjAtIafbuWeLzDHt+aGHn0D53vsxaLAUHAiU84bHbLmSXjD/hSK5pJQUaB8rcjsuU/3F8TgE7c4N6icDCG5HxaBlfXS3JJvZfy9AfoNWUkjq6sgeEPav4PL4ZVTMpyKlszxF6XQWME/aRGaY/Gl7BYBLXAGf4ENXlb6+3gY9/ea59aY5z"),
+            ProofPoly.from_base64("/9m5zf10wiRKheertFfTu/RC0lbtt5U5ZgIYqVmyfZqMMM2U7/TnV8H/ByOwVa+jqFqPuktxuRlEgK13YxE4H6avrU9bQJteqLqpDtNqrNP6mlsE592R52teegPg0YB8JPA6W1e4tTpBWZxl83wq13ACuk/ceG4n5bkyucJccUJOAKG0PyWd1RFu0CSkiDHsbXZYdjaIHjhq1eRqiMxlGVPJAL0cdDAzaGHYZnxlkHO3WDwckO4fd+a6n3FqgZ4OF+iMmrtGLFQ2zasyzR1O9cGqcuUojW5FL8uLV08SS3vmT8kxHao/l5txwa3msVPz3WO7mlIwshfCSUXhQfe+AfLD"),
+            ProofPoly.from_base64("/9lR7WTp75g76BVvIIhQa64DV4USnzTjsWh0D2Zg9obusxeIvj3g78v/n6ronuqaue6HC8AWw6Mt7MXnewMWTN/9bTDCjPJQpUEnpPVFESu6TuF43xLgOjyvdvfTL+r16B/s19iANAISNhy5LeX8U/mh+lPeu49kd5wIOQ0rfSNd+IUJVbaudOiJOn5OMHRRl79VOQnToO2xpfFv16Xh/wqlklp78iw2UFu1HteR7q+oVurPuqmvzR9cJHyeBATnP1UEMMJUjuhBXzNqsvFtQzuMWugAHXn0S6PCNobq7qjpbwwS2ZXNacNXpVJBFS0rddBzvzrx32HjFAIgnAdw2Kqq"),
+        ],
+    )
+
+    status, message = await validation_engine.validate_entries([entry, entry])
+    assert status == ValidationStatus.CRASHED
+    assert message.startswith("Validation error")
 
 @pytest.mark.skip(reason="This test is not implemented yet")
 async def test_validate_entry_mantissa_mean_failure(
