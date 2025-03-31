@@ -89,10 +89,12 @@ async def validate_file(
         # Validate batch
         if env.USE_STEP_RELOAD:
             step = (
-                int(filepath.split("/")[0].split("_")[-1])
+                int(filepath.split("/")[-2].split("_")[-1])
                 if filepath.startswith("step_")
                 else None
             )
+            if step is None:
+                raise ValueError(f"Step not found in filepath: {filepath}")
             # TODO: We cant go back to 0 atm
             step = max(step - env.ASYNC_LEVEL, 0)
         else:
