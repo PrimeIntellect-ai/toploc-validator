@@ -97,10 +97,14 @@ async def validate_file(
             step = None
 
         validity, message = await engine.validate_entries(inference_entries, step)
-        if not validity:
+        if validity == ValidationStatus.REJECTED:
             logger.info(f"Rejecting file {filepath} because of {message}")
             return ValidationStatus.REJECTED
-
+        elif validity == ValidationStatus.CRASHED:
+            logger.error(f"Error validating file {filepath}: {message}")
+            return ValidationStatus.CRASHED
+        else:
+            logger.info(f"Accepting file {filepath}")
         set_accepted_flag(filepath)
         return ValidationStatus.ACCEPTED
     except Exception as e:
