@@ -158,8 +158,6 @@ def _validation_worker(
                 )
                 if env.DEBUG_ALWAYS_ACCEPT:
                     logger.info(f"Results: {results}")
-                    rid_to_output[entries[0].rid] = (True, None)
-                    rid_to_event[entries[0].rid].set()
                     break
 
                 # Check toploc proofs
@@ -191,12 +189,13 @@ def _validation_worker(
                         rid_to_event[entries[0].rid].set()
                         failed = True
                         break
+                    logger.info(f"Passed validation for {len(entries)} entries")
                 if failed:
                     break
             if not failed:
-                logger.info(
-                    f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
-                )
+                # logger.info(
+                #    f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
+                # )
 
                 # Check logits
                 # logits = model.lm_head(hidden_states)
