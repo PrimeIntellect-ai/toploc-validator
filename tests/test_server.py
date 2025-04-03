@@ -64,6 +64,7 @@ def test_multiple_concurrent_validations():
             break
         time.sleep(0.2)
 
+    print(status1.json()["status"], status2.json()["status"], status3.json()["status"])
     assert status1.json()["status"] == "accept"
     assert status2.json()["status"] == "reject"
     assert status3.json()["status"] == "accept"
@@ -74,6 +75,7 @@ def test_multiple_concurrent_validations():
         headers=headers,
     )
     assert response.status_code == 200
+    print(response.json()["message"])
     assert response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
@@ -81,6 +83,7 @@ def test_multiple_concurrent_validations():
         headers=headers,
     )
     assert response.status_code == 200
+    print(response.json()["message"])
     assert not response.json()["message"].startswith("Invalidated")
 
     response = requests.post(
@@ -88,6 +91,7 @@ def test_multiple_concurrent_validations():
         headers=headers,
     )
     assert response.status_code == 200
+    print(response.json()["message"])
     assert not response.json()["message"].startswith("Invalidated")
 
     response = requests.post(

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
 from safetensors.torch import safe_open
+import torch
 from toploc import verify_proofs
 import logging
 import asyncio
@@ -151,8 +152,12 @@ def _validation_worker(
                     sampling_params=vllm.SamplingParams(max_tokens=1),
                     use_tqdm=env.ENABLE_VLLM_TQDM,
                 )
-                assert len(saved_activations) == 1
-                hidden_states = saved_activations[0][len(entry.prompt_ids) :]
+                full_hidden_states = torch.concat(saved_activations, dim=0)
+                assert (
+                    full_hidden_states.shape[0]
+                    == len(entry.prompt_ids) + len(entry.output_ids) - 1
+                )
+                hidden_states = full_hidden_states[len(entry.prompt_ids) :]
                 saved_activations.clear()
 
                 results = verify_proofs(
@@ -195,7 +200,10 @@ def _validation_worker(
                         rid_to_event[entries[0].rid].set()
                         failed = True
                         break
-                    logger.info(f"Passed validation for {len(entries)} entries")
+                else:
+                    logger.info(
+                        f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
+                    )
                 if failed:
                     break
             if not failed:
