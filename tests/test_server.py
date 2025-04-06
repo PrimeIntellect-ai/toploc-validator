@@ -20,6 +20,7 @@ def test_multiple_concurrent_validations():
         },
         headers=headers,
     )
+    print(response1.json())
     assert response1.status_code == 200
 
     response2 = requests.post(
@@ -107,6 +108,9 @@ def test_multiple_concurrent_validations():
     )
     assert response.status_code == 200
     assert not response.json()["message"].startswith("Invalidated")
+
+
+# TODO: Test with address
 
 
 def test_missing_file_sha():
