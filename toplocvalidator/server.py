@@ -138,6 +138,7 @@ async def process_validation(filepath: str, sha: str) -> None:
 
 class ValidationRequest(BaseModel):
     file_sha: str
+    address: str
 
 
 @app.post("/validate/{filepath:path}")
