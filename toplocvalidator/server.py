@@ -156,7 +156,7 @@ async def post_validate(
     """
     # Log the file SHA
     logger.info(
-        f"Received validation request for {filepath} with SHA: {file_data.file_sha}"
+        f"Received validation request for {filepath} with SHA: {file_data.file_sha} Address: {file_data.address}"
     )
 
     # Check if the file has been processed before
