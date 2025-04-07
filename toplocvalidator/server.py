@@ -252,11 +252,18 @@ def main():
         default=None,
         help="Path to custom validation config file (default: use built-in config)",
     )
+    parser.add_argument(
+        "--tp",
+        type=int,
+        default=1,
+        help="Tensor parallel size for the vllm engine (default: 1)",
+    )
 
     args = parser.parse_args()
 
     # Store model path in app state
     app.state.model_path = args.model_path
+    app.state.tp = args.tp
 
     # Only store debug_validation_time if it was explicitly set
     if args.debug_validation_time is not None:
@@ -267,7 +274,7 @@ def main():
         # Initialize validation engine with model path and config
         global validation_engine
         validation_engine = ValidationEngine(
-            args.model_path, config_path=args.config_path
+            args.model_path, tp=args.tp, config_path=args.config_path
         )
 
     # Print args table using rich

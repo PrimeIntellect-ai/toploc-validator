@@ -88,6 +88,7 @@ class ValidationInput:
 
 def _validation_worker(
     model_name: str,
+    tp: int,
     config: ValidationConfig,
     input_queue: "Queue[Optional[InferenceEntry]]",
     rid_to_output: Dict[str, Tuple[bool, Optional[str]]],
@@ -98,7 +99,7 @@ def _validation_worker(
 
     logger.info(f"Loading model {model_name} with kwargs {config.model_kwargs}")
     start_time = time.time()
-    llm = vllm.LLM(model=model_name, **config.model_kwargs)
+    llm = vllm.LLM(model=model_name, tensor_parallel_size=tp, **config.model_kwargs)
     model = llm.llm_engine.model_executor.driver_worker.model_runner.model
     saved_activations = []
 
@@ -204,16 +205,12 @@ def _validation_worker(
                     logger.info(
                         f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                     )
-                if failed:
-                    break
-            if not failed:
-                # logger.info(
-                #    f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
-                # )
-
                 # Check logits
                 # logits = model.lm_head(hidden_states)
                 # probs = torch.softmax(logits, dim=-1)  # noqa
+                if failed:
+                    break
+            if not failed:
                 rid_to_output[entries[0].rid] = (ValidationStatus.ACCEPTED, None)
                 rid_to_event[entries[0].rid].set()
 
@@ -232,7 +229,7 @@ def _validation_worker(
 # This is essentially a wrapper around the validation worker process to make validate_entry awaitable by the main event loop.
 class ValidationEngine:
     def __init__(
-        self, model_name_or_path: str, config_path: Optional[str] = None, **kwargs
+        self, model_name_or_path: str, tp: int = 1, config_path: Optional[str] = None
     ):
         """Initialize validation engine.
 
@@ -247,7 +244,7 @@ class ValidationEngine:
         self.rid_to_event: "Dict[str, Event]" = self.manager.dict()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
-        self.model_kwargs = kwargs
+        self.tp = tp
         self.start()
 
     def start(self):
@@ -256,12 +253,12 @@ class ValidationEngine:
             target=_validation_worker,
             args=(
                 self.model_name_or_path,
+                self.tp,
                 self.config,
                 self.input_queue,
                 self.rid_to_output,
                 self.rid_to_event,
             ),
-            kwargs=self.model_kwargs,
         )
         self.worker.start()
 

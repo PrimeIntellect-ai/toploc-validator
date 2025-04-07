@@ -8,5 +8,4 @@ sampling_rate = 1.0
 
 [model]
 enforce_eager = true
-tensor_parallel_size = 1
 max_model_len = 28672
