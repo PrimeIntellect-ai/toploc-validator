@@ -15,6 +15,10 @@ COPY README.md ./
 # Install dependencies using uv sync
 RUN uv sync --extra gcp
 
+# Torch dynamo stuff happens when TP > 1
+# So we need to install build-essential for gcc
+RUN apt-get update && apt-get install -y --no-install-recommends --force-yes build-essential
+
 # Expose the port the app runs on
 EXPOSE 8000
 
