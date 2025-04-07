@@ -293,6 +293,7 @@ def main():
     )
     table.add_row("Port", str(args.port))
     table.add_row("Model Path", args.model_path)
+    table.add_row("TP", str(args.tp))
     table.add_row("GCP Path", args.gcp_path)
     table.add_row("Config Path", args.config_path)
     console.print(table)
