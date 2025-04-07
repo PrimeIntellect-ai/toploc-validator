@@ -273,6 +273,9 @@ class ValidationEngine:
         Returns:
             Tuple of (validation_status, error_message)
         """
+        if env.DEBUG_ALWAYS_ALWAYS_ACCEPT:
+            logger.info("DEBUG_ALWAYS_ALWAYS_ACCEPT is set, accepting all entries")
+            return ValidationStatus.ACCEPTED, None
         loop = asyncio.get_event_loop()
         # Send entry to worker process
         # Note: We use the first entry's rid to coordinate the validation of all entries.

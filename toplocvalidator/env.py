@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     SHARDCAST_VERSIONS_TO_KEEP: int = -1
     SHARDCAST_BACKLOG_VERSION: int = -1
     DEBUG_ALWAYS_ACCEPT: bool = False
+    DEBUG_ALWAYS_ALWAYS_ACCEPT: bool = False
     ENABLE_VLLM_TQDM: bool = False
 
 _env = {
@@ -41,6 +42,10 @@ _env = {
         os.getenv("SHARDCAST_BACKLOG_VERSION", "-1")
     ),
     "DEBUG_ALWAYS_ACCEPT": lambda: os.getenv("DEBUG_ALWAYS_ACCEPT", "false").lower()
+    in ["true", "1", "yes", "y"],
+    "DEBUG_ALWAYS_ALWAYS_ACCEPT": lambda: os.getenv(
+        "DEBUG_ALWAYS_ALWAYS_ACCEPT", "false"
+    ).lower()
     in ["true", "1", "yes", "y"],
     "ENABLE_VLLM_TQDM": lambda: os.getenv("ENABLE_VLLM_TQDM", "false").lower()
     in ["true", "1", "yes", "y"],
