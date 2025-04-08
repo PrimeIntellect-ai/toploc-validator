@@ -2,7 +2,7 @@
 Convert a HF model to a single safetensors file.
 
 Usage:
-python woof.py --model_path deepseek-ai/DeepSeek-R1-Distill-Qwen-32B --save_path model.safetensors
+python create_ckpt_0.py --model_path deepseek-ai/DeepSeek-R1-Distill-Qwen-32B --save_path model.safetensors
 """
 
 from transformers import AutoModelForCausalLM
