@@ -192,13 +192,14 @@ def _validation_worker(
                             bad_results.append(result)
                             allowance -= 1
                     logger.debug(
-                        f"Filtered results: {len(filtered_results)}/{len(results)}"
+                        f"Filtered results: {len(filtered_results)}/{len(results)} ({len(filtered_results) / len(results):.2f})"
                     )
                     logger.debug(f"Bad results: {bad_results}")
                     if allowance < 0:
                         rid_to_output[entries[0].rid] = (
                             ValidationStatus.REJECTED,
-                            f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})",
+                            f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})"
+                            f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})",
                         )
                         rid_to_event[entries[0].rid].set()
                         failed = True

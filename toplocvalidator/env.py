@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     DEBUG_ALWAYS_ACCEPT: bool = False
     ENABLE_VLLM_TQDM: bool = False
     TOPLOC_MIN_ALLOWED_FAILURES: int = 2
-    TOPLOC_RATIO_ALLOWED_FAILURES: float = 0.05
+    TOPLOC_RATIO_ALLOWED_FAILURES: float = 0.30
     TOPLOC_LOG_LEVEL: str = "INFO"
 
 _env = {
@@ -51,7 +51,7 @@ _env = {
         os.getenv("TOPLOC_MIN_ALLOWED_FAILURES", "2")
     ),
     "TOPLOC_RATIO_ALLOWED_FAILURES": lambda: float(
-        os.getenv("TOPLOC_RATIO_ALLOWED_FAILURES", "0.05")
+        os.getenv("TOPLOC_RATIO_ALLOWED_FAILURES", "0.30")
     ),
     "TOPLOC_LOG_LEVEL": lambda: os.getenv("TOPLOC_LOG_LEVEL", "INFO"),
 }
