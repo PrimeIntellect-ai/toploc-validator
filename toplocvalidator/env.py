@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     SHARDCAST_BACKLOG_VERSION: int = -1
     DEBUG_ALWAYS_ACCEPT: bool = False
     ENABLE_VLLM_TQDM: bool = False
+    TOPLOC_MIN_ALLOWED_FAILURES: int = 2
+    TOPLOC_RATIO_ALLOWED_FAILURES: float = 0.05
+    TOPLOC_LOG_LEVEL: str = "INFO"
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -44,6 +47,13 @@ _env = {
     in ["true", "1", "yes", "y"],
     "ENABLE_VLLM_TQDM": lambda: os.getenv("ENABLE_VLLM_TQDM", "false").lower()
     in ["true", "1", "yes", "y"],
+    "TOPLOC_MIN_ALLOWED_FAILURES": lambda: int(
+        os.getenv("TOPLOC_MIN_ALLOWED_FAILURES", "2")
+    ),
+    "TOPLOC_RATIO_ALLOWED_FAILURES": lambda: float(
+        os.getenv("TOPLOC_RATIO_ALLOWED_FAILURES", "0.05")
+    ),
+    "TOPLOC_LOG_LEVEL": lambda: os.getenv("TOPLOC_LOG_LEVEL", "INFO"),
 }
 
 
