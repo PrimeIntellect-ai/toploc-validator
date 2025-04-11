@@ -18,8 +18,10 @@ if TYPE_CHECKING:
     from multiprocessing.synchronize import Event
     from toplocvalidator.file_processing import InferenceEntry
     import vllm
+    from toploc.C.csrc.poly import VerificationResult
 
 logger = logging.getLogger("ValidationEngine")
+logger.setLevel(env.TOPLOC_LOG_LEVEL)
 
 DEFAULT_CONFIG_PATH = str(Path(__file__).parent.parent / "config" / "default.toml")
 
@@ -170,7 +172,61 @@ def _validation_worker(
                 )
                 if env.DEBUG_ALWAYS_ACCEPT:
                     logger.info(f"Results: {results}")
-                    break
+                    continue
+
+                # HACK: Temporary forgiveness
+                if (
+                    env.TOPLOC_MIN_ALLOWED_FAILURES > 0
+                    or env.TOPLOC_RATIO_ALLOWED_FAILURES > 0
+                ):
+                    filtered_results: "list[VerificationResult]" = []
+                    allowance = max(
+                        env.TOPLOC_MIN_ALLOWED_FAILURES,
+                        env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results),
+                    )
+                    bad_results: "list[VerificationResult]" = []
+                    for result in results:
+                        if result.exp_mismatches <= config.exp_mismatch_threshold:
+                            filtered_results.append(result)
+                        else:
+                            bad_results.append(result)
+                            allowance -= 1
+                    logger.debug(
+                        f"Filtered results: {len(filtered_results)}/{len(results)} ({len(filtered_results) / len(results):.2f})"
+                    )
+                    logger.debug(f"Bad results: {bad_results}")
+                    if allowance < 0:
+                        rid_to_output[entries[0].rid] = (
+                            ValidationStatus.REJECTED,
+                            f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})"
+                            f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        failed = True
+                        break
+                    if any(
+                        result.mant_err_mean > config.mant_mean_threshold
+                        for result in bad_results
+                    ):
+                        rid_to_output[entries[0].rid] = (
+                            ValidationStatus.REJECTED,
+                            f"Mantissa error mean above {config.mant_mean_threshold} for {bad_results}",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        failed = True
+                        break
+                    if any(
+                        result.mant_err_median > config.mant_median_threshold
+                        for result in bad_results
+                    ):
+                        rid_to_output[entries[0].rid] = (
+                            ValidationStatus.REJECTED,
+                            f"Mantissa error median above {config.mant_median_threshold} for {bad_results}",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        failed = True
+                        break
+                    results = filtered_results
 
                 # Check toploc proofs
                 for result in results:
