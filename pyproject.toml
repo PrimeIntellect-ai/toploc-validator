@@ -11,7 +11,7 @@ authors = [
 dependencies = [
     "fastapi[standard]",
     "uvicorn[standard]",
-    "toploc>=0.1.5",
+    "toploc>=0.1.6",
     "torch",
     "transformers",
     "vllm",

@@ -2414,19 +2414,19 @@ wheels = [
 
 [[package]]
 name = "toploc"
-version = "0.1.5"
+version = "0.1.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "setuptools" },
     { name = "torch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/58/26/20cb2f0a5a260f41fdea06c374ed5f180290ec2b155e5cf7de073778b1d2/toploc-0.1.5.tar.gz", hash = "sha256:baa8ddb66a34371069ecf1e74f29d482f38d66e5e99d90fdac21ebaa4fd4ec96", size = 18597 }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/26/33f275fef46469e55c19e0c58f10d2a062b97481e9fa21869b943524ee2e/toploc-0.1.6.tar.gz", hash = "sha256:7a566c2db29d94865baa2c53b5563b426fd118b56a163b515551419b65ea7072", size = 18777 }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/07/23cd14e29341886114228303e158f80c9d30f4051d73a426d0cb41e4ebe4/toploc-0.1.5-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:1c08df2590b7360083e30a48d15481197c724ad690b54819d0445309e59f21a7", size = 8891403 },
-    { url = "https://files.pythonhosted.org/packages/85/64/665997e438e1b7e4bd1bcbc502f713420366f11e894a3b213f5187fcee6e/toploc-0.1.5-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:3730eca6b495fd805db7de8c93d19fd911dd7f433c2bad59861c86ca8c08b0ba", size = 9012830 },
-    { url = "https://files.pythonhosted.org/packages/fc/83/c717c2b989807cb63950eec7eb956b22995fbab807a8a5443e53071612bf/toploc-0.1.5-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:30f997e7235df35dc8db4acbc378e5fc4f612294b6983ee8bb304df120e1eaa6", size = 8883750 },
-    { url = "https://files.pythonhosted.org/packages/41/f2/ebf612fa95ca094fabe5d9f896186eeb106aab90090f2292148c9d8a2ba8/toploc-0.1.5-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1c2f201cc3f8fe2cae9288b47923f12102ee9c8b8bd4c363911f556d364422d5", size = 9023151 },
+    { url = "https://files.pythonhosted.org/packages/12/55/5e822bdda0e0f6277b25f6bfa171507506ee33a8b3532d57bd70b018ca19/toploc-0.1.6-cp311-cp311-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:5d31af60fc86bd4c41f877ac8f8f1697b0bd767e90387faf0c431388af986674", size = 8919525 },
+    { url = "https://files.pythonhosted.org/packages/98/df/7928cfc7ef0ced1042a36e25eed075965a35f4d8541ef9e11e1f575b8991/toploc-0.1.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0b06fbd74e7f6d4961887e72de7ae1ed2021e92d48b17b6e35dcc90666ea0843", size = 9044953 },
+    { url = "https://files.pythonhosted.org/packages/5d/7d/7c006936c2d417e00577b69398c595db70738aed9250e7efaecf878b38a2/toploc-0.1.6-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:20a37613b1a5f518101096a28ce03f7c646557c9e89c0d1932ecd5ae97413735", size = 8913286 },
+    { url = "https://files.pythonhosted.org/packages/04/3e/579fbc4ea66630cf85bd76747bb1fa153f48c343b280a88f0472b208da59/toploc-0.1.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:c9945bd74362d6f1cd651b61e81457b63400b5856104dbab1e3dfb9aba6ffbc7", size = 9053795 },
 ]
 
 [[package]]
@@ -2464,7 +2464,7 @@ requires-dist = [
     { name = "pyarrow" },
     { name = "setuptools" },
     { name = "shardcast", specifier = ">=0.1.8" },
-    { name = "toploc", specifier = ">=0.1.5" },
+    { name = "toploc", specifier = ">=0.1.6" },
     { name = "torch" },
     { name = "transformers" },
     { name = "uvicorn", extras = ["standard"] },
