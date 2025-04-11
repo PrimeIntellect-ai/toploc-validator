@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     SHARDCAST_BACKLOG_VERSION: int = -1
     DEBUG_ALWAYS_ACCEPT: bool = False
     ENABLE_VLLM_TQDM: bool = False
+    TOPLOC_SAMPLING_RATE: float = 1.0
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -44,6 +45,7 @@ _env = {
     in ["true", "1", "yes", "y"],
     "ENABLE_VLLM_TQDM": lambda: os.getenv("ENABLE_VLLM_TQDM", "false").lower()
     in ["true", "1", "yes", "y"],
+    "TOPLOC_SAMPLING_RATE": lambda: float(os.getenv("TOPLOC_SAMPLING_RATE", "1.0")),
 }
 
 

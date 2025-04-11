@@ -75,11 +75,11 @@ async def validate_file(
         # Get InferenceEntries
         if filepath.endswith(".parquet"):
             inference_entries = batch_from_parquet(
-                env.TMP_DIR / filepath, sampling_rate=engine.config.sampling_rate
+                env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
         elif filepath.endswith(".jsonl"):
             inference_entries = batch_from_jsonl(
-                env.TMP_DIR / filepath, sampling_rate=engine.config.sampling_rate
+                env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
         else:
             raise ValueError(f"Unsupported file type: {filepath}")
