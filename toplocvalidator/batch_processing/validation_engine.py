@@ -1,4 +1,4 @@
-from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any
+from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any, cast
 from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
@@ -116,8 +116,8 @@ def _validation_worker(
             if val_input is None:  # Shutdown signal
                 break
 
-            entries = val_input.entries
-            step = val_input.step
+            entries: "list[InferenceEntry]" = cast("list[InferenceEntry]", val_input.entries)
+            step: Optional[int] = cast("Optional[int]", val_input.step)
             if step is not None and step != current_step:
                 # We should not error if the model is still downloading.
                 # Lets wait for now
@@ -205,9 +205,12 @@ def _validation_worker(
                     logger.info(
                         f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                     )
-                # Check logits
-                # logits = model.lm_head(hidden_states)
-                # probs = torch.softmax(logits, dim=-1)  # noqa
+                # Check logits and termination
+                #logits = model.lm_head(hidden_states)
+                #probs = torch.softmax(logits, dim=-1)  # noqa
+                print(f"entry.output_ids[-3:]: {entry.output_ids[-3:]}")
+                #print(f"probs: {probs[-3:]}")
+                # tokenizer.eos_token_id
                 if failed:
                     break
             if not failed:
