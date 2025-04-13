@@ -22,6 +22,7 @@ from toplocvalidator.shardcast_downloader import run_main_bg
 import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
+import subprocess
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
         )
     else:
         shardcast_process = None
+
     yield
     # Shutdown
     logger.info(f"Cleaning up temporary directory: {env.TMP_DIR}")
@@ -264,6 +266,15 @@ def main():
     # Store model path in app state
     app.state.model_path = args.model_path
     app.state.tp = args.tp
+
+    # Save checkpoint 0 weights in the background
+    if env.USE_STEP_RELOAD:
+        step_0_path = env.SHARDCAST_OUTPUT_DIR / "step_0"
+        logger.info(f"Saving checkpoint 0 weights for {args.model_path} to {step_0_path / 'model.safetensors'} in the background")
+        step_0_path.mkdir(parents=True, exist_ok=True)
+        subprocess.Popen(
+            ["python", "create_ckpt_0.py", "--model_path", args.model_path, "--save_path", step_0_path / "model.safetensors"]
+        )
 
     # Only store debug_validation_time if it was explicitly set
     if args.debug_validation_time is not None:
