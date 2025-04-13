@@ -25,6 +25,11 @@ def main() -> None:
 
     args: argparse.Namespace = parser.parse_args()
 
+    stable_path = Path(args.save_path).parent / "stable"
+    if stable_path.exists():
+        print(f"Stable file already exists, skipping")
+        return
+
     print(f"Loading model from {args.model_path}")
     model: AutoModelForCausalLM = AutoModelForCausalLM.from_pretrained(
         args.model_path, torch_dtype=torch.bfloat16
