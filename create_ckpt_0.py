@@ -9,6 +9,8 @@ from transformers import AutoModelForCausalLM
 from safetensors.torch import save_file
 import torch
 import argparse
+from pathlib import Path
+import time
 
 
 def main() -> None:
@@ -24,6 +26,11 @@ def main() -> None:
 
     args: argparse.Namespace = parser.parse_args()
 
+    stable_path = Path(args.save_path).parent / "stable"
+    if stable_path.exists():
+        print("Stable file already exists, skipping")
+        return
+
     print(f"Loading model from {args.model_path}")
     model: AutoModelForCausalLM = AutoModelForCausalLM.from_pretrained(
         args.model_path, torch_dtype=torch.bfloat16
@@ -31,9 +38,14 @@ def main() -> None:
 
     print(model)
 
+    start_time = time.time()
     print(f"Saving to {args.save_path}")
     save_file(model.state_dict(), args.save_path, metadata={"format": "pt"})
     print("Saved successfully")
+    print("Creating stable file")
+    (Path(args.save_path).parent / "stable").touch()
+    print("Stable file created successfully")
+    print(f"Time taken: {time.time() - start_time} seconds")
 
 
 if __name__ == "__main__":
