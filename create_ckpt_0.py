@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 import time
 
+
 def main() -> None:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="Convert HF model to single safetensors"
@@ -27,7 +28,7 @@ def main() -> None:
 
     stable_path = Path(args.save_path).parent / "stable"
     if stable_path.exists():
-        print(f"Stable file already exists, skipping")
+        print("Stable file already exists, skipping")
         return
 
     print(f"Loading model from {args.model_path}")
@@ -41,10 +42,11 @@ def main() -> None:
     print(f"Saving to {args.save_path}")
     save_file(model.state_dict(), args.save_path, metadata={"format": "pt"})
     print("Saved successfully")
-    print(f"Creating stable file")
+    print("Creating stable file")
     (Path(args.save_path).parent / "stable").touch()
     print("Stable file created successfully")
     print(f"Time taken: {time.time() - start_time} seconds")
+
 
 if __name__ == "__main__":
     main()
