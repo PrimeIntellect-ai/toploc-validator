@@ -19,6 +19,9 @@ RUN uv sync --extra gcp
 # So we need to install build-essential for gcc
 RUN apt-get update && apt-get install -y --no-install-recommends --force-yes build-essential
 
+# Copy the create_ckpt_0.py file
+COPY create_ckpt_0.py ./
+
 # Expose the port the app runs on
 EXPOSE 8000
 
