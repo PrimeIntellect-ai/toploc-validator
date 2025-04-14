@@ -11,6 +11,7 @@ from google.api_core.exceptions import NotFound
 from pathlib import Path
 import pyarrow.parquet as pq
 import pyarrow as pa
+from toplocvalidator.parquet_stuff import load_parquet_other_checks
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +33,6 @@ pa_schema = pa.schema(
         ("target_lengths", pa.int32()),
     ]
 )
-
-
-def load_parquet_assert_types(file: Path) -> True:
-    pass
 
 
 def initialize_gcp_bucket(gcp_path: str) -> None:
@@ -121,8 +118,8 @@ async def validate_file(
         if filepath.endswith(".parquet"):
             if not validate_schema_pa_file(env.TMP_DIR / filepath):
                 raise ValueError(f"Invalid schema for file {filepath}")
-            if not load_parquet_assert_types(env.TMP_DIR / filepath):
-                raise ValueError(f"Invalid types for file {filepath}")
+            if not load_parquet_other_checks(env.TMP_DIR / filepath):
+                raise ValueError("Didnt pass other_checks")
 
         # Schedule batch
 
