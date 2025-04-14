@@ -3,7 +3,8 @@ decode_batch_size = 32
 topk = 128
 exp_mismatch_threshold = 38
 mant_mean_threshold = 10
-mant_median_threshold = 8 
+mant_median_threshold = 8
+reward_coefficient = 1.0  #TODO: what should the coefficient be?
 
 [model]
 enforce_eager = true

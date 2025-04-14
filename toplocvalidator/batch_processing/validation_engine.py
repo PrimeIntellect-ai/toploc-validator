@@ -62,6 +62,7 @@ class ValidationConfig:
     mant_mean_threshold: int = 10
     mant_median_threshold: int = 8
     sampling_rate: float = 1.0
+    reward_coefficient: float = 1.0 #TODO: what should the coefficient be?
     model_kwargs: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod

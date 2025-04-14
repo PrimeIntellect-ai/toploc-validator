@@ -118,7 +118,7 @@ async def validate_file(
         if filepath.endswith(".parquet"):
             if not validate_schema_pa_file(env.TMP_DIR / filepath):
                 return ValidationStatus.REJECTED
-            if not load_parquet_other_checks(env.TMP_DIR / filepath):
+            if not load_parquet_other_checks(env.TMP_DIR / filepath, reward_coefficient=engine.config.reward_coefficient):
                 return ValidationStatus.REJECTED
 
         # Schedule batch

@@ -6,7 +6,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def load_parquet_other_checks(file: Path) -> bool:
+def load_parquet_other_checks(file: Path, reward_coefficient: float) -> bool:
     dataset = ds.dataset(file, format="parquet")
     required_columns = [
         "input_tokens",
@@ -72,8 +72,10 @@ def load_parquet_other_checks(file: Path) -> bool:
                     "target_lengths": target_length.as_py(),
                 }
 
-                # TODO: Set actual threshold
-                if data["rewards"] < -100 or data["rewards"] >= 1:
+                # reject if reward outlier: -24k * coefficient is the highest possible negative value
+                # and highest possible reward is 1
+                if data["rewards"] < -24000 * reward_coefficient or data["rewards"] > 1:
+                    logger.info(f"Rejecting file due to reward outlier: {data['rewards']}")
                     return False
                 if (data["advantages"] < -100).any() or (
                     data["advantages"] > 100
