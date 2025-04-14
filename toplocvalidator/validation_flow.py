@@ -9,10 +9,30 @@ import logging
 from typing import Optional
 from google.api_core.exceptions import NotFound
 from pathlib import Path
+import pyarrow.parquet as pq
+import pyarrow as pa
+from toplocvalidator.parquet_stuff import load_parquet_other_checks
 
 logger = logging.getLogger(__name__)
 
 gcp_bucket: Optional[GcpBucket] = None
+
+
+pa_schema = pa.schema(
+    [
+        ("input_tokens", pa.list_(pa.int32())),
+        ("output_tokens", pa.list_(pa.int32())),
+        ("input_logprobs", pa.list_(pa.float32())),
+        ("output_logprobs", pa.list_(pa.float32())),
+        ("advantages", pa.float32()),
+        ("rewards", pa.float32()),
+        ("task_rewards", pa.float32()),
+        ("length_penalties", pa.float32()),
+        ("proofs", pa.binary()),
+        ("step", pa.int32()),
+        ("target_lengths", pa.int32()),
+    ]
+)
 
 
 def initialize_gcp_bucket(gcp_path: str) -> None:
@@ -78,11 +98,28 @@ async def validate_file(
                 env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
         elif filepath.endswith(".jsonl"):
+            raise ValueError("JSONL files are not supported for Intellect-2")
             inference_entries = batch_from_jsonl(
                 env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
         else:
             raise ValueError(f"Unsupported file type: {filepath}")
+
+        # Check parquet schema
+        def validate_schema_pa_file(file: Path):
+            """Check if the schema of the parquet file is the same as the schema of the pa_schema"""
+            try:
+                parquet_schema = pq.read_schema(file)
+                return parquet_schema.equals(pa_schema)
+            except Exception as e:
+                logger.error(f"Error reading schema for file {file}: {e}")
+                return False
+
+        if filepath.endswith(".parquet"):
+            if not validate_schema_pa_file(env.TMP_DIR / filepath):
+                return ValidationStatus.REJECTED
+            if not load_parquet_other_checks(env.TMP_DIR / filepath):
+                return ValidationStatus.REJECTED
 
         # Schedule batch
 
