@@ -79,6 +79,15 @@ def load_parquet_other_checks(file: Path) -> bool:
                     data["advantages"] > 100
                 ).any():
                     return False
+                
+                # sanity check/smoke test if advantages could plausibly be derived from rewards
+                adv_value = float(adv_value)
+                if (adv_value * reward_value < 0) and (abs(adv_value) > 1e-5 and abs(reward_value) > 1e-5):
+                    # if advantage and reward have opposite signs (and not near zero), it's suspicious
+                    return False
+                if abs(adv_value) > 10 * abs(reward_value) + 1:
+                    # if advantage is disproportionately larger than reward, it's suspicious
+                    return False
 
             except Exception as e:
                 print(e)
