@@ -112,7 +112,7 @@ async def validate_file(
                 parquet_schema = pq.read_schema(file)
                 return parquet_schema.equals(pa_schema)
             except Exception as e:
-                print(f"Error reading schema for file {file}: {e}")
+                logger.error(f"Error reading schema for file {file}: {e}")
                 return False
 
         if filepath.endswith(".parquet"):
