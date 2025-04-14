@@ -6,7 +6,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def load_parquet_other_checks(file: Path) -> True:
+def load_parquet_other_checks(file: Path) -> bool:
     dataset = ds.dataset(file, format="parquet")
     required_columns = [
         "input_tokens",
