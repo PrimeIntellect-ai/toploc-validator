@@ -137,7 +137,8 @@ def _validation_worker(
                             f"Step {step} not downloaded",
                         )
                         rid_to_event[entries[0].rid].set()
-                        continue
+                        failed = True
+                    continue
                 reload_model_weights(
                     llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
                 )
