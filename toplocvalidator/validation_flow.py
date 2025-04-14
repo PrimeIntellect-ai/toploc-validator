@@ -117,9 +117,9 @@ async def validate_file(
 
         if filepath.endswith(".parquet"):
             if not validate_schema_pa_file(env.TMP_DIR / filepath):
-                raise ValueError(f"Invalid schema for file {filepath}")
+                return ValidationStatus.REJECTED
             if not load_parquet_other_checks(env.TMP_DIR / filepath):
-                raise ValueError("Didnt pass other_checks")
+                return ValidationStatus.REJECTED
 
         # Schedule batch
 
