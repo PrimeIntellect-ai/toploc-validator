@@ -124,13 +124,20 @@ def _validation_worker(
                 # We should not error if the model is still downloading.
                 # Lets wait for now
                 if not (env.SHARDCAST_OUTPUT_DIR / f"step_{step}/stable").exists():
-                    rid_to_output[entries[0].rid] = (
-                        ValidationStatus.REJECTED,
-                        f"Step {step} not downloaded",
-                    )
-                    rid_to_event[entries[0].rid].set()
-                    failed = True
-                    continue
+                    if env.REJECT_BAD_VERSIONS:
+                        rid_to_output[entries[0].rid] = (
+                            ValidationStatus.REJECTED,
+                            f"Step {step} not downloaded",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        failed = True
+                    else:
+                        rid_to_output[entries[0].rid] = (
+                            ValidationStatus.CRASHED,
+                            f"Step {step} not downloaded",
+                        )
+                        rid_to_event[entries[0].rid].set()
+                        continue
                 reload_model_weights(
                     llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
                 )
