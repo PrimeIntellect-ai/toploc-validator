@@ -73,7 +73,7 @@ def load_parquet_other_checks(file: Path) -> bool:
                 }
 
                 # TODO: Set actual threshold
-                if data["rewards"] < -100 or data["rewards"] > 100:
+                if data["rewards"] < -100 or data["rewards"] >= 1:
                     return False
                 if (data["advantages"] < -100).any() or (
                     data["advantages"] > 100
