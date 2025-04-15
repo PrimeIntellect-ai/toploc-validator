@@ -142,7 +142,6 @@ async def validate_file(
             return ValidationStatus.CRASHED
         else:
             logger.info(f"Accepting file {filepath}")
-        set_accepted_flag(filepath)
         return ValidationStatus.ACCEPTED
     except Exception as e:
         logger.error(f"Error validating file {filepath}: {e}")

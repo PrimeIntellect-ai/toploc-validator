@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     TOPLOC_RATIO_ALLOWED_FAILURES: float = 0.00
     TOPLOC_LOG_LEVEL: str = "INFO"
     REJECT_BAD_VERSIONS: bool = True
+    TOPLOC_LEAKY_CONST: int = 3
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -59,6 +60,7 @@ _env = {
     "TOPLOC_LOG_LEVEL": lambda: os.getenv("TOPLOC_LOG_LEVEL", "INFO"),
     "REJECT_BAD_VERSIONS": lambda: os.getenv("REJECT_BAD_VERSIONS", "true").lower()
     in ["true", "1", "yes", "y"],
+    "TOPLOC_LEAKY_CONST": lambda: int(os.getenv("TOPLOC_LEAKY_CONST", "3")),
 }
 
 
