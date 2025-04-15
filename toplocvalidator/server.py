@@ -127,6 +127,7 @@ async def debug_validate_file(filepath: str, sha: str) -> ValidationStatus:
 leaky_bucket_lock = asyncio.Lock()
 leaky_bucket_dict = {}
 
+
 async def process_validation(filepath: str, sha: str, node_address: str) -> None:
     await server_state.start_validation(filepath)
     try:
@@ -138,10 +139,14 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
-                leaky_bucket_dict[node_address] = max(leaky_bucket_dict.get(node_address, 0) - 0.1, 0)
+                leaky_bucket_dict[node_address] = max(
+                    leaky_bucket_dict.get(node_address, 0) - 0.1, 0
+                )
                 set_accepted_flag(filepath)
             else:
-                leaky_bucket_dict[node_address] = leaky_bucket_dict.get(node_address, 0) + 1
+                leaky_bucket_dict[node_address] = (
+                    leaky_bucket_dict.get(node_address, 0) + 1
+                )
 
             # If below leaky const, we accept but dont set the accepted flag
             if leaky_bucket_dict[node_address] < env.TOPLOC_LEAKY_CONST:
@@ -151,7 +156,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
             await server_state.complete_validation(filepath, result)
         finally:
             leaky_bucket_lock.release()
-            
+
     except Exception as e:
         # In case of error, make sure to release the current validation lock
         await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
@@ -194,7 +199,9 @@ async def post_validate(
             )
 
     # Run validation in background without waiting for it to complete
-    asyncio.create_task(process_validation(filepath, file_data.file_sha, file_data.address))
+    asyncio.create_task(
+        process_validation(filepath, file_data.file_sha, file_data.address)
+    )
 
     return {"message": f"Validation started for {filepath}"}
 
