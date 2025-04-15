@@ -147,6 +147,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
             if leaky_bucket_dict[node_address] < env.TOPLOC_LEAKY_CONST:
                 result = ValidationStatus.ACCEPTED
 
+            logger.info(f"Leaky bucket counters: {leaky_bucket_dict}")
             await server_state.complete_validation(filepath, result)
         finally:
             leaky_bucket_lock.release()
