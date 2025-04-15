@@ -81,7 +81,12 @@ async def validate_file(
         env.TMP_DIR.mkdir(parents=True, exist_ok=True)
 
         # Retrieve file
-        await gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
+        try:
+            await gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
+        # TODO: Use more specific exceptions
+        except Exception as e:
+            logger.error(f"Error retrieving file {filepath}: {e}")
+            return ValidationStatus.MISSING
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:

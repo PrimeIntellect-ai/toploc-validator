@@ -12,6 +12,7 @@ class ValidationStatus(Enum):
     CRASHED = "crashed"
     ACCEPTED = "accept"
     REJECTED = "reject"
+    MISSING = "missing"
 
 
 @dataclass

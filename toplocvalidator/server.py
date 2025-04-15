@@ -143,6 +143,8 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
                     leaky_bucket_dict.get(node_address, 0) - 0.1, 0
                 )
                 set_accepted_flag(filepath)
+            elif result == ValidationStatus.MISSING:
+                result = ValidationStatus.CRASHED  # TODO: This is for BC reasons
             else:
                 leaky_bucket_dict[node_address] = (
                     leaky_bucket_dict.get(node_address, 0) + 1
