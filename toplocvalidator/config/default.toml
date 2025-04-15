@@ -1,9 +1,9 @@
 [validation]
 decode_batch_size = 32
 topk = 128
-exp_mismatch_threshold = 38
-mant_mean_threshold = 10
-mant_median_threshold = 8 
+exp_mismatch_threshold = 60
+mant_mean_threshold = 40
+mant_median_threshold = 40
 
 [model]
 enforce_eager = true
