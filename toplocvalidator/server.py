@@ -136,7 +136,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         else:
             result = await validate_file(validation_engine, filepath, sha)
         try:
-            leaky_bucket_lock.acquire()
+            await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
                 leaky_bucket_dict[node_address] = max(leaky_bucket_dict.get(node_address, 0) - 0.1, 0)
                 set_accepted_flag(filepath)
