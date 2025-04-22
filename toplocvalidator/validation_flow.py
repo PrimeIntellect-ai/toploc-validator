@@ -69,7 +69,7 @@ async def delete_accepted_flag(filepath: str) -> bool:
 
 
 async def validate_file(
-    engine: ValidationEngine, filepath: str, sha: str
+    engine: ValidationEngine, filepath: str, sha: str, skip_validation: bool = False
 ) -> ValidationStatus:
     """
     Validate the file using the validation engine.
@@ -87,6 +87,9 @@ async def validate_file(
         except Exception as e:
             logger.error(f"Error retrieving file {filepath}: {e}")
             return ValidationStatus.MISSING
+
+        if skip_validation:
+            return ValidationStatus.ACCEPTED
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:
