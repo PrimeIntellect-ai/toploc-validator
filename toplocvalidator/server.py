@@ -138,9 +138,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         elif env.SKIP_VALIDATION:
             result = ValidationStatus.ACCEPTED
         else:
-            result = await validate_file(
-                validation_engine, filepath, sha, env.SKIP_VALIDATION
-            )
+            result = await validate_file(validation_engine, filepath, sha)
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
