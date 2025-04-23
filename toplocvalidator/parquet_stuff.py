@@ -22,6 +22,9 @@ def load_parquet_other_checks(file: Path) -> bool:
 
     for batch in dataset.scanner(columns=required_columns, batch_size=32).to_batches():
         if not all(col in batch.column_names for col in required_columns):
+            logger.error(
+                f"Missing columns for file {file} columns: {batch.column_names}"
+            )
             return False
         for (
             in_token,
@@ -73,11 +76,17 @@ def load_parquet_other_checks(file: Path) -> bool:
                 }
 
                 # TODO: Set actual threshold
-                if data["rewards"] < -100 or data["rewards"] >= 1:
+                if data["rewards"] < -100 or data["rewards"] > 1.1:
+                    logger.error(
+                        f"Reward out of range for file {file} reward: {data['rewards']}"
+                    )
                     return False
                 if (data["advantages"] < -100).any() or (
                     data["advantages"] > 100
                 ).any():
+                    logger.error(
+                        f"Advantage out of range for file {file} advantage: {data['advantages']}"
+                    )
                     return False
 
             except Exception as e:
