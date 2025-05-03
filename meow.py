@@ -33,7 +33,7 @@ outputs = llm.generate(
     sampling_params=SamplingParams(
         max_tokens=512,
         temperature=TEMPERATURE,
-        #logprobs=2,
+        logprobs=2,
         seed=42,
         n=2,
     ),
