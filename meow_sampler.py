@@ -160,7 +160,7 @@ class MeowSampler(nn.Module):
             assert not isinstance(maybe_deferred_sample_results,
                                   SampleResultArgsType)
             prompt_logprobs = [None] * len(sampling_metadata.seq_groups)
-            sample_logprobs = [[{10: Logprob(logprob=100, rank=1, decoded_token=None)}] * len(sampling_metadata.seq_groups)]
+            sample_logprobs = [[{10: Logprob(logprob=100, rank=1, decoded_token=None)}]] * len(sampling_metadata.seq_groups)
 
         return _build_sampler_output(
             maybe_deferred_sample_results,
