@@ -4,7 +4,7 @@ import torch
 from vllm import LLM, SamplingParams
 import math
 
-model_name = "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B"
+model_name = "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"
 TEMPERATURE = 0.7
 DTYPE = torch.float32
 HF_DTYPE = torch.float32
@@ -13,7 +13,7 @@ model = llm.llm_engine.model_executor.driver_worker.model_runner.model
 
 from meow_sampler import MeowSampler
 
-model.sampler = MeowSampler()
+#model.sampler = MeowSampler()
 
 saved_outputs_decode = []
 saved_inputs_decode = []
@@ -36,6 +36,7 @@ outputs = llm.generate(
         logprobs=2,
         seed=42,
         n=2,
+        ignore_eos=True,
     ),
 )
 
@@ -109,6 +110,9 @@ for output in save_stuff:
             hook_rel_err = abs((hook_logprobs[key].item() - _real_logprobs[key].item()) / (_real_logprobs[key].item() + 1e-10))
             vllm_errs.append(vllm_rel_err)
             hook_errs.append(hook_rel_err)
+
+            print(key, saved_outputs_decode[i][seq_id][key], logits[i - 1 + len(output["input_ids"])][key])
+            print(saved_outputs_decode[i][seq_id][key] - logits[i - 1 + len(output["input_ids"])][key])
 
             vllm_prob = math.exp(output["logprobs"][i][key].logprob)
             hook_prob = math.exp(hook_logprobs[key].item())

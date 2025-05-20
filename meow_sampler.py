@@ -144,7 +144,13 @@ class MeowSampler(nn.Module):
         # logprobs = torch.log_softmax(logits, dim=-1, dtype=torch.float)
 
         def _sample(logits, sampling_metadata: SamplingMetadata, sampling_tensors: SamplingTensors):
-            return [([10], [0])] * len(sampling_metadata.seq_groups)
+            assert len(sampling_metadata.seq_groups) == logits.shape[0]
+            neg_gumbel_noise = torch.stack([
+                torch.empty(logits.shape[-1], device=logits.device).exponential_(generator=sg.generator) for sg in sampling_metadata.seq_groups
+            ])
+            assert neg_gumbel_noise.shape == logits.shape
+            token_ids = torch.argmax(logits - neg_gumbel_noise, dim=-1)
+            return [([token_ids[i].item()], [0]) for i in range(len(sampling_metadata.seq_groups))]
 
         # Sample the next tokens.
         maybe_deferred_sample_results = _sample(
@@ -160,7 +166,10 @@ class MeowSampler(nn.Module):
             assert not isinstance(maybe_deferred_sample_results,
                                   SampleResultArgsType)
             prompt_logprobs = [None] * len(sampling_metadata.seq_groups)
-            sample_logprobs = [[{10: Logprob(logprob=100, rank=1, decoded_token=None)}]] * len(sampling_metadata.seq_groups)
+            sample_logprobs = [
+                [{sample_result[0][0]: Logprob(logprob=100, rank=1, decoded_token=None)}]
+                for sample_result in maybe_deferred_sample_results
+            ]
 
         return _build_sampler_output(
             maybe_deferred_sample_results,
