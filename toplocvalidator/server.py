@@ -295,7 +295,7 @@ async def post_validate_group(
     filepath: str,
     file_data: GroupValidationRequest,
     token: Annotated[str, Depends(verify_token)],
-) -> str:
+):
     """
     Validate a file as part of a group validation process.
     
