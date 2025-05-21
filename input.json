@@ -1,0 +1,15 @@
+POST /validategroup/{filename}
+{
+    "file_sha": "string",
+    "address": "string",
+    "group_id": "string",
+    "file_number": "string",
+    "group_size": "int"
+}
+
+Output
+{
+    "status": "accepted" | "rejected" | "crashed",
+    "reason": "string",
+    "failing_indices": list[int]
+}

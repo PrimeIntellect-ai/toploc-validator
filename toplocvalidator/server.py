@@ -272,6 +272,9 @@ async def get_group_validation_status(
         "status": server_state.validation_states[filepath].status.value,
         "reason": "Meow",
         "failing_indices": [1, 2] if server_state.validation_states[filepath].status == ValidationStatus.REJECTED else [],
+        "input_flops": 0,
+        "output_flops": 100,
+        # "compute_time": 0, # this would require us to know what hardware they were on
     }
 
 @app.get("/", tags=["Health Check"])
