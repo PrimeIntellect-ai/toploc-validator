@@ -188,7 +188,7 @@ class ValidationRequest(BaseModel):
     address: str | None = None
 
 
-@app.post("/validate/{filepath:path}")
+@app.post("/validate/{filepath:path}", tags=["Single File Operations"])
 async def post_validate(
     filepath: str,
     file_data: ValidationRequest,
@@ -226,7 +226,7 @@ async def post_validate(
     return {"message": f"Validation started for {filepath}"}
 
 
-@app.post("/invalidate/{filepath:path}")
+@app.post("/invalidate/{filepath:path}", tags=["Single File Operations"])
 async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_token)]):
     """
     Invalidate a previously validated file.
@@ -240,7 +240,7 @@ async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_to
         return {"message": f"{filepath} wasn't accepted"}
 
 
-@app.get("/status/{filepath:path}")
+@app.get("/status/{filepath:path}", tags=["Single File Operations"])
 async def get_validation_status(
     filepath: str, token: Annotated[str, Depends(verify_token)]
 ):
@@ -260,7 +260,7 @@ async def get_validation_status(
     }
 
 
-@app.get("/statusgroup/{filepath:path}")
+@app.get("/statusgroup/{filepath:path}", tags=["Group Operations"])
 async def get_group_validation_status(
     filepath: str,
     token: Annotated[str, Depends(verify_token)],
@@ -274,7 +274,7 @@ async def get_group_validation_status(
         "failing_indices": [1, 2] if server_state.validation_states[filepath].status == ValidationStatus.REJECTED else [],
     }
 
-@app.get("/")
+@app.get("/", tags=["Health Check"])
 async def root(token: Annotated[str, Depends(verify_token)]):
     """
     Root endpoint to check if the server is running.
@@ -290,7 +290,7 @@ class GroupValidationRequest(BaseModel):
 
 
 # Note: we still need filepath here because it might be in a directory
-@app.post("/validategroup/{filepath:path}")
+@app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
 async def post_validate_group(
     filepath: str,
     file_data: GroupValidationRequest,
