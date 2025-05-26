@@ -341,15 +341,6 @@ async def post_validate_group(
 
     return {"message": f"Validation started for group {file_data.group_id} file {file_data.file_number} containing {file_data.group_size} members"}
 
-def get_group_validation_status(group_id: str, file_number: int, group_size: int) -> str:
-    # Dummy implementation - just return accepted status
-    return {
-        "status": "accepted",
-        "reason": "Dummy implementation",
-        "failing_indices": [0, 1],
-    }
-
-
 def main():
     """Entry point for the CLI command."""
     parser = argparse.ArgumentParser(description="File Validation Server")
