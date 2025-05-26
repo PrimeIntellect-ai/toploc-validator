@@ -1,7 +1,7 @@
 import os
 from toploc.utils import sha256sum
 from toplocvalidator import env
-from toplocvalidator.validation_server import ValidationStatus
+from toplocvalidator.validation_server import ValidationStatus, ValidationState
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_retrieval.gcp import GcpBucket
 from toplocvalidator.file_processing import batch_from_jsonl, batch_from_parquet
@@ -160,7 +160,7 @@ async def validate_group_files(
     engine: ValidationEngine,
     filepaths: list[str],
     shas: list[str],
-) -> tuple[ValidationStatus, str]:
+) -> ValidationState:
     """Validate a group of files."""
     if gcp_bucket is None:
         raise RuntimeError("GCP bucket not initialized")
@@ -178,20 +178,24 @@ async def validate_group_files(
                     message = " ".join(pull_results[0].message.split(" ")[2:])
                 except:
                     message = str(pull_result)
-                return ValidationStatus.MISSING, f"Error pulling {filepath}: {message}"
+                return ValidationState(status=ValidationStatus.MISSING, reason=f"Error pulling {filepath}: {message}")
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:
             # TODO: Parallelize and async so we dont block
-            for filepath, sha in zip(filepaths, shas):
+            for i, filepath, sha in zip(range(len(filepaths)), filepaths, shas):
                 sha_from_file = sha256sum(env.TMP_DIR / filepath)
                 if sha_from_file != sha:
                     logger.info(
                         f"File {filepath} has sha {sha_from_file}, but {sha} was given"
                     )
-                    return ValidationStatus.REJECTED, f"File {filepath} has incorrect file sha ({sha} given)"
+                    return ValidationState(
+                        status=ValidationStatus.REJECTED,
+                        reason=f"File {filepath} has incorrect file sha ({sha} given)",
+                        failing_indices=[i],
+                    )
 
-        return ValidationStatus.ACCEPTED, ""
+        return ValidationState(status=ValidationStatus.ACCEPTED)
         # Get InferenceEntries
         if filepath.endswith(".parquet"):
             inference_entries = batch_from_parquet(
