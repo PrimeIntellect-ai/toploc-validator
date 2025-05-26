@@ -24,6 +24,7 @@ class ValidationState:
 class ValidationServer:
     def __init__(self):
         self.validation_states: Dict[str, ValidationState] = {}
+        self.validation_reasons: Dict[str, str] = {}
         # Lock for thread-safe operations
         self._lock = asyncio.Lock()
 
@@ -47,17 +48,20 @@ class ValidationServer:
         """
         async with self._lock:
             self.validation_states[filepath] = ValidationState()
+            self.validation_reasons[filepath] = ""
             return True
 
-    async def complete_validation(self, filepath: str, status: ValidationStatus):
+    async def complete_validation(self, filepath: str, status: ValidationStatus, reason: str | None = None):
         """Complete a validation.
 
         Args:
             filepath (str): The filepath of the file to validate.
             status (ValidationStatus): The status of the validation.
+            reason (str | None): The reason for the validation status.
 
         Raises:
             ValueError: If the validation completion is unexpected (not the current validation).
         """
         async with self._lock:
             self.validation_states[filepath].status = status
+            self.validation_reasons[filepath] = reason
