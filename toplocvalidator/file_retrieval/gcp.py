@@ -154,7 +154,7 @@ class GcpBucket:
             "Successfully downloaded %s to %s", full_blob_path, destination_path
         )
 
-    async def pull_async(self, blob_name: str, destination_path: str) -> None:
+    async def pull_async(self, blob_name: str, destination_path: str) -> Exception | None:
         """
         Asynchronously download a file from the GCP bucket to a local path.
 
@@ -162,14 +162,17 @@ class GcpBucket:
             blob_name: The name of the blob in the bucket to download
             destination_path: The local path where the file should be saved
 
-        Raises:
-            storage.exceptions.GoogleCloudError: If download fails
-            OSError: If the destination path is invalid or not writable
+        Returns:
+            Exception: If the download fails
         """
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(
-            self.thread_pool, self.pull, blob_name, destination_path
-        )
+        try:
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(
+                self.thread_pool, self.pull, blob_name, destination_path
+            )
+        except Exception as e:
+            logger.error(f"Error pulling {blob_name}: {e}")
+            return e
 
     def delete(self, blob_name: str) -> None:
         """
