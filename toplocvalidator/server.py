@@ -14,8 +14,8 @@ from toplocvalidator.validation_server import (
 )
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.validation_flow import (
-    validate_file,
-    validate_group_files,
+    process_file,
+    process_group_files,
     initialize_gcp_bucket,
     delete_accepted_flag,
     set_accepted_flag,
@@ -138,7 +138,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, sha)
         else:
-            result = await validate_file(validation_engine, filepath, sha)
+            result = await process_file(validation_engine, filepath, sha)
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
@@ -185,7 +185,7 @@ async def process_group_validation(
             state = ValidationState(status=result.status, reason="Debug validation")
         else:
             filepaths = [f"{filepath}-{i}" for i in range(group_size)]
-            state = await validate_group_files(validation_engine, filepaths, file_shas)
+            state = await process_group_files(validation_engine, filepaths, file_shas)
         await server_state.complete_validation(
             filepath,
             state.status,
@@ -207,7 +207,7 @@ class ValidationRequest(BaseModel):
 
 
 @app.post("/validate/{filepath:path}", tags=["Single File Operations"])
-async def post_validate(
+async def validate_file(
     filepath: str,
     file_data: ValidationRequest,
     token: Annotated[str, Depends(verify_token)],
@@ -259,7 +259,7 @@ async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_to
 
 
 @app.get("/status/{filepath:path}", tags=["Single File Operations"])
-async def get_validation_status(
+async def get_file_validation_status(
     filepath: str, token: Annotated[str, Depends(verify_token)]
 ):
     """
@@ -287,7 +287,7 @@ class GroupValidationResponse(BaseModel):
 
 
 @app.get("/statusgroup/{filepath:path}", tags=["Group Operations"])
-async def get_group_validation_status(
+async def get_grouped_files_validation_status(
     filepath: str,
     token: Annotated[str, Depends(verify_token)],
 ) -> GroupValidationResponse:
@@ -321,7 +321,7 @@ class GroupValidationRequest(BaseModel):
 
 # Note: we still need filepath here because it might be in a directory
 @app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
-async def post_validate_group(
+async def validate_grouped_files(
     filepath: str,
     file_data: GroupValidationRequest,
     token: Annotated[str, Depends(verify_token)],

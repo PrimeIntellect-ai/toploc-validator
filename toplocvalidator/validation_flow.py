@@ -69,7 +69,7 @@ async def delete_accepted_flag(filepath: str) -> bool:
         return False
 
 
-async def validate_file(
+async def process_file(
     engine: ValidationEngine, filepath: str, sha: str
 ) -> ValidationStatus:
     """
@@ -155,7 +155,7 @@ async def validate_file(
             pass
 
 
-async def validate_group_files(
+async def process_group_files(
     engine: ValidationEngine,
     filepaths: list[str],
     shas: list[str],
