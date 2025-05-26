@@ -68,7 +68,7 @@ def batch_from_jsonl(
     return ret
 
 
-def read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
+def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
     """
     Read parquet files from a specific step directory
 
@@ -140,7 +140,7 @@ def batch_from_parquet(
         list[InferenceEntry]: List of parsed InferenceEntry objects, potentially subsampled
             based on sampling_rate.
     """
-    data = read_parquet_files(file_path)
+    data = _read_parquet_files(file_path)
     ret = [
         InferenceEntry(
             prompt_ids=entry["input_ids"],
@@ -156,3 +156,26 @@ def batch_from_parquet(
     if sampling_rate < 1.0:
         ret = random.sample(ret, int(math.ceil(len(ret) * sampling_rate)))
     return ret
+
+
+def batch_from_file(file_path: str, sampling_rate: float = 1.0) -> list[InferenceEntry]:
+    """Load and parse inference entries from a file with optional random sampling.
+
+    Args:
+        file_path (str): Path to the file containing inference entries.
+            Must be a parquet or jsonl file.
+        sampling_rate (float, optional): Fraction of entries to randomly sample from the file.
+            Must be between 0.0 and 1.0. Defaults to 1.0 (use all entries).
+
+    Returns:
+        list[InferenceEntry]: List of parsed InferenceEntry objects, potentially subsampled
+            based on sampling_rate.
+    Raises:
+        ValueError: If the file is not a parquet or jsonl file.
+    """
+    if file_path.endswith(".parquet"):
+        return batch_from_parquet(file_path, sampling_rate)
+    elif file_path.endswith(".jsonl"):
+        return batch_from_jsonl(file_path, sampling_rate)
+    else:
+        raise ValueError(f"Unsupported file type: {file_path}")

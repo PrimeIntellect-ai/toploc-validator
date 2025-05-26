@@ -23,7 +23,7 @@ from toplocvalidator.parquet_stuff import load_parquet_other_checks
 from toplocvalidator.validation_server import ValidationStatus, ValidationState
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_retrieval.gcp import GcpBucket
-from toplocvalidator.file_processing import batch_from_jsonl, batch_from_parquet
+from toplocvalidator.file_processing import batch_from_file
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,7 @@ pa_schema = pa.schema(
 )
 
 
+# TODO: Maybe move this to the file_retrieval.gcp.py file
 def _get_message(exception: GoogleAPICallError | Exception) -> str:
     try:
         if isinstance(exception, GoogleAPICallError):
@@ -66,6 +67,8 @@ async def process_file(
     3. Check file schema
     4. Extract InferenceEntries from file
     5. Validate InferenceEntries
+    6. Cleanup temp resource
+    7. Return ValidationState
     """
     try:
         # Retrieve file
@@ -114,18 +117,14 @@ async def process_file(
                     )
 
         # Get InferenceEntries
-        if filepath.endswith(".parquet"):
-            inference_entries = batch_from_parquet(
+        try:
+            inference_entries = batch_from_file(
                 env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
-        elif filepath.endswith(".jsonl"):
-            inference_entries = batch_from_jsonl(
-                env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
-            )
-        else:
+        except ValueError as e:
             return ValidationState(
-                status=ValidationStatus.REJECTED,
-                reason=f"Unsupported file type: {filepath}",
+                status=ValidationStatus.CRASHED,
+                reason=str(e),
             )
 
         # Validate batch
@@ -173,7 +172,15 @@ async def process_group_files(
     filepaths: list[str],
     shas: list[str],
 ) -> ValidationState:
-    """Validate a group of files."""
+    """Validate a group of files.
+    1. Retrieve files
+    2. Check sha(s)
+    3. Check file schema(s)
+    4. Extract InferenceEntries from file(s)
+    5. Validate InferenceEntries
+    6. Cleanup temp resource
+    7. Return ValidationState
+    """
     try:
         # Retrieve files
         pull_tasks = [
@@ -203,37 +210,20 @@ async def process_group_files(
                         failing_indices=[i],
                     )
 
-        return ValidationState(status=ValidationStatus.ACCEPTED)
-        # Get InferenceEntries
-        if filepath.endswith(".parquet"):
-            inference_entries = batch_from_parquet(
-                env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
-            )
-        elif filepath.endswith(".jsonl"):
-            raise ValueError("JSONL files are not supported for Intellect-2")
-            inference_entries = batch_from_jsonl(
-                env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
-            )
-        else:
-            raise ValueError(f"Unsupported file type: {filepath}")
-
         # Check parquet schema
-        def validate_schema_pa_file(file: Path):
-            """Check if the schema of the parquet file is the same as the schema of the pa_schema"""
-            try:
-                parquet_schema = pq.read_schema(file)
-                return parquet_schema.equals(pa_schema)
-            except Exception as e:
-                logger.error(f"Error reading schema for file {file}: {e}")
-                return False
+        # TODO
 
-        if filepath.endswith(".parquet"):
-            if not validate_schema_pa_file(env.TMP_DIR / filepath):
-                return ValidationStatus.REJECTED
-            if not load_parquet_other_checks(env.TMP_DIR / filepath):
-                return ValidationStatus.REJECTED
-
-        # Schedule batch
+        # Get InferenceEntries
+        # TODO: Parallel multi
+        try:
+            inference_entries = batch_from_file(
+                env.TMP_DIR / filepaths[0], sampling_rate=env.TOPLOC_SAMPLING_RATE
+            )
+        except ValueError as e:
+            return ValidationState(
+                status=ValidationStatus.CRASHED,
+                reason=str(e),
+            )
 
         # Validate batch
         if env.USE_STEP_RELOAD:
