@@ -1,4 +1,10 @@
-"""Validation server state management module."""
+"""
+ValidationState management
+- Handles storing the current state of validation for requests which are identified by filepath
+
+Note:
+- The ValidationServer will be called from the main server thread, so we make methods async to avoid blocking.
+"""
 
 from typing import Dict
 from dataclasses import dataclass, field
