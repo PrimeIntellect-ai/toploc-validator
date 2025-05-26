@@ -174,7 +174,7 @@ async def validate_group_files(
         for filepath, pull_result in zip(filepaths, pull_results):
             if pull_result is not None:
                 try:
-                    message = " ".join(pull_results[0].message.split(" ")[2:])
+                    message = " ".join(pull_result.message.split(" ")[2:])
                 except Exception:
                     message = str(pull_result)
                 return ValidationState(
