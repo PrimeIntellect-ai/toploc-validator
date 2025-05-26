@@ -139,8 +139,7 @@ class GcpBucket:
         """
         full_blob_path = os.path.join(self.destination_folder, blob_name)
         parent_dir = Path(destination_path).parent
-        if not parent_dir.exists():
-            parent_dir.mkdir(parents=True)
+        parent_dir.mkdir(parents=True, exist_ok=True)
         logger.info(
             "Downloading gs://%s/%s to %s",
             self.bucket_name,
