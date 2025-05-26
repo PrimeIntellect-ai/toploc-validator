@@ -167,6 +167,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
         logger.error(f"Error validating {filepath}: {e}")
 
+
 async def process_group_validation(
     filepath: str,
     file_shas: list[str],
@@ -176,7 +177,7 @@ async def process_group_validation(
 ) -> None:
     await server_state.start_validation(filepath)
     try:
-        result = await debug_validate_file(filepath, ', '.join(file_shas))
+        result = await debug_validate_file(filepath, ", ".join(file_shas))
         await server_state.complete_validation(filepath, result)
     except Exception as e:
         await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
@@ -271,11 +272,14 @@ async def get_group_validation_status(
     return {
         "status": server_state.validation_states[filepath].status.value,
         "reason": "Meow",
-        "failing_indices": [1, 2] if server_state.validation_states[filepath].status == ValidationStatus.REJECTED else [],
+        "failing_indices": [1, 2]
+        if server_state.validation_states[filepath].status == ValidationStatus.REJECTED
+        else [],
         "input_flops": 0,
         "output_flops": 100,
         # "compute_time": 0, # this would require us to know what hardware they were on
     }
+
 
 @app.get("/", tags=["Health Check"])
 async def root(token: Annotated[str, Depends(verify_token)]):
@@ -301,10 +305,10 @@ async def post_validate_group(
 ):
     """
     Validate a file as part of a group validation process.
-    
+
     Parameters:
     - file_data (GroupValidationRequest): Request body containing file SHAs and file information
-    
+
     Returns:
     - str: Message indicating the validation has started
     """
@@ -339,7 +343,10 @@ async def post_validate_group(
         )
     )
 
-    return {"message": f"Validation started for group {file_data.group_id} file {file_data.file_number} containing {file_data.group_size} members"}
+    return {
+        "message": f"Validation started for group {file_data.group_id} file {file_data.file_number} containing {file_data.group_size} members"
+    }
+
 
 def main():
     """Entry point for the CLI command."""
