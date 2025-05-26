@@ -79,8 +79,6 @@ async def validate_file(
         raise RuntimeError("GCP bucket not initialized")
 
     try:
-        env.TMP_DIR.mkdir(parents=True, exist_ok=True)
-
         # Retrieve file
         pull_result = await gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
         # TODO: Use more specific exceptions
@@ -166,9 +164,6 @@ async def validate_group_files(
         raise RuntimeError("GCP bucket not initialized")
 
     try:
-        # TODO: Move to lifespan
-        env.TMP_DIR.mkdir(parents=True, exist_ok=True)
-
         # Retrieve file
         pull_tasks = [gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath) for filepath in filepaths]
         pull_results = await asyncio.gather(*pull_tasks)

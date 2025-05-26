@@ -74,6 +74,7 @@ async def verify_token(
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
+    env.TMP_DIR.mkdir(parents=True, exist_ok=True)
     if env.SHARDCAST_SERVERS:
         shardcast_process = run_main_bg(
             servers=env.SHARDCAST_SERVERS,
