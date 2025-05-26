@@ -278,22 +278,30 @@ async def get_validation_status(
     }
 
 
+class GroupValidationResponse(BaseModel):
+    status: str
+    reason: str
+    failing_indices: list[int]
+    input_flops: int
+    output_flops: int
+
+
 @app.get("/statusgroup/{filepath:path}", tags=["Group Operations"])
 async def get_group_validation_status(
     filepath: str,
     token: Annotated[str, Depends(verify_token)],
-):
+) -> GroupValidationResponse:
     if filepath not in server_state.validation_states:
         raise HTTPException(status_code=404, detail="File not found")
 
-    return {
-        "status": server_state.validation_states[filepath].status.value,
-        "reason": server_state.validation_states[filepath].reason,
-        "failing_indices": server_state.validation_states[filepath].failing_indices,
-        "input_flops": server_state.validation_states[filepath].input_flops,
-        "output_flops": server_state.validation_states[filepath].output_flops,
-        # "compute_time": 0, # this would require us to know what hardware they were on
-    }
+    state = server_state.validation_states[filepath]
+    return GroupValidationResponse(
+        status=state.status.value,
+        reason=state.reason,
+        failing_indices=state.failing_indices,
+        input_flops=state.input_flops,
+        output_flops=state.output_flops,
+    )
 
 
 @app.get("/", tags=["Health Check"])
