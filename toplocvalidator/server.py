@@ -277,7 +277,7 @@ async def get_group_validation_status(
 
     return {
         "status": server_state.validation_states[filepath].status.value,
-        "reason": "Meow",
+        "reason": server_state.validation_reasons[filepath],
         "failing_indices": [1, 2]
         if server_state.validation_states[filepath].status == ValidationStatus.REJECTED
         else [],
