@@ -25,6 +25,9 @@ COPY create_ckpt_0.py ./
 # Expose the port the app runs on
 EXPOSE 8000
 
+# Use VLLM V0
+ENV VLLM_USE_V1=0
+
 # Command to run the server
 # Using --host 0.0.0.0 to make it accessible outside container
 # Default validation time of 5 seconds, can be overridden with docker run command

@@ -8,12 +8,14 @@ from pydantic import BaseModel
 import argparse
 from contextlib import asynccontextmanager
 from toplocvalidator.validation_server import (
-    ValidationServer,
+    ValidationStateManager,
     ValidationStatus,
+    ValidationState,
 )
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.validation_flow import (
-    validate_file,
+    process_file,
+    process_group_files,
     initialize_gcp_bucket,
     delete_accepted_flag,
     set_accepted_flag,
@@ -29,7 +31,7 @@ import subprocess
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-server_state = ValidationServer()
+server_state = ValidationStateManager()
 validation_engine = None
 
 # Add security scheme
@@ -73,6 +75,7 @@ async def verify_token(
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown events."""
     # Startup
+    env.TMP_DIR.mkdir(parents=True, exist_ok=True)
     if env.SHARDCAST_SERVERS:
         shardcast_process = run_main_bg(
             servers=env.SHARDCAST_SERVERS,
@@ -135,7 +138,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, sha)
         else:
-            result = await validate_file(validation_engine, filepath, sha)
+            result = await process_file(validation_engine, filepath, sha)
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
@@ -168,13 +171,43 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         logger.error(f"Error validating {filepath}: {e}")
 
 
+async def process_group_validation(
+    filepath: str,
+    file_shas: list[str],
+    group_id: str,
+    file_number: int,
+    group_size: int,
+) -> None:
+    await server_state.start_validation(filepath)
+    try:
+        if hasattr(app.state, "debug_validation_time"):
+            result = await debug_validate_file(filepath, ", ".join(file_shas))
+            state = ValidationState(status=result.status, reason="Debug validation")
+        else:
+            filepaths = [f"{filepath}-{i}" for i in range(group_size)]
+            state = await process_group_files(validation_engine, filepaths, file_shas)
+        await server_state.complete_validation(
+            filepath,
+            state.status,
+            state.reason,
+            state.failing_indices,
+            state.input_flops,
+            state.output_flops,
+        )
+    except Exception as e:
+        await server_state.complete_validation(
+            filepath, ValidationStatus.CRASHED, reason=str(e)
+        )
+        logger.error(f"Error validating {filepath}: {e}")
+
+
 class ValidationRequest(BaseModel):
     file_sha: str
     address: str | None = None
 
 
-@app.post("/validate/{filepath:path}")
-async def post_validate(
+@app.post("/validate/{filepath:path}", tags=["Single File Operations"])
+async def validate_file(
     filepath: str,
     file_data: ValidationRequest,
     token: Annotated[str, Depends(verify_token)],
@@ -211,7 +244,7 @@ async def post_validate(
     return {"message": f"Validation started for {filepath}"}
 
 
-@app.post("/invalidate/{filepath:path}")
+@app.post("/invalidate/{filepath:path}", tags=["Single File Operations"])
 async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_token)]):
     """
     Invalidate a previously validated file.
@@ -225,8 +258,8 @@ async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_to
         return {"message": f"{filepath} wasn't accepted"}
 
 
-@app.get("/status/{filepath:path}")
-async def get_validation_status(
+@app.get("/status/{filepath:path}", tags=["Single File Operations"])
+async def get_file_validation_status(
     filepath: str, token: Annotated[str, Depends(verify_token)]
 ):
     """
@@ -245,12 +278,104 @@ async def get_validation_status(
     }
 
 
-@app.get("/")
+class GroupValidationResponse(BaseModel):
+    status: str
+    reason: str
+    failing_indices: list[int]
+    input_flops: int
+    output_flops: int
+
+
+@app.get("/statusgroup/{filepath:path}", tags=["Group Operations"])
+async def get_grouped_files_validation_status(
+    filepath: str,
+    token: Annotated[str, Depends(verify_token)],
+) -> GroupValidationResponse:
+    if filepath not in server_state.validation_states:
+        raise HTTPException(status_code=404, detail="File not found")
+
+    state = server_state.validation_states[filepath]
+    return GroupValidationResponse(
+        status=state.status.value,
+        reason=state.reason,
+        failing_indices=state.failing_indices,
+        input_flops=state.input_flops,
+        output_flops=state.output_flops,
+    )
+
+
+@app.get("/", tags=["Health Check"])
 async def root(token: Annotated[str, Depends(verify_token)]):
     """
     Root endpoint to check if the server is running.
     """
     return "OK"
+
+
+class GroupValidationRequest(BaseModel):
+    file_shas: list[str]
+    group_id: str
+    file_number: int
+    group_size: int
+
+
+# Note: we still need filepath here because it might be in a directory
+@app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
+async def validate_grouped_files(
+    filepath: str,
+    file_data: GroupValidationRequest,
+    token: Annotated[str, Depends(verify_token)],
+):
+    """
+    Validate a file as part of a group validation process.
+
+    Parameters:
+    - file_data (GroupValidationRequest): Request body containing file SHAs and file information
+
+    Returns:
+    - str: Message indicating the validation has started
+    """
+    # Log the request details
+    logger.info(
+        f"Received group validation request for {filepath} with "
+        f"File SHAs: {file_data.file_shas}, "
+        f"Group ID: {file_data.group_id}, "
+        f"File Number: {file_data.file_number}, Group Size: {file_data.group_size}"
+    )
+
+    # Check if the file has been processed before
+    if not env.DISABLE_CACHING and await server_state.is_processed_before(filepath):
+        if server_state.validation_states[filepath].status in [
+            ValidationStatus.ACCEPTED,
+            ValidationStatus.PENDING,
+        ]:
+            return {"message": f"File {filepath} has already been processed."}
+        else:
+            logger.info(
+                f"File {filepath} has been seen but had status {server_state.validation_states[filepath].status.name}"
+            )
+
+    # Validate input
+    if len(file_data.file_shas) != file_data.group_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Group size {file_data.group_size} does not match the number of file SHAs {len(file_data.file_shas)}",
+        )
+
+    # Run validation in background without waiting for it to complete
+    asyncio.create_task(
+        process_group_validation(
+            filepath,
+            file_data.file_shas,
+            file_data.group_id,
+            file_data.file_number,
+            file_data.group_size,
+        )
+    )
+
+    return {
+        "message": f"Validation started for group {file_data.group_id} file {file_data.file_number} containing {file_data.group_size} members"
+    }
 
 
 def main():
