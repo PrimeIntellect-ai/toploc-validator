@@ -150,7 +150,12 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, sha)
         else:
-            result = await process_file(validation_engine, filepath, sha)
+            result = await process_file(
+                engine=validation_engine,
+                gcp_bucket=gcp_bucket,
+                filepath=filepath,
+                sha=sha,
+            )
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
@@ -197,7 +202,12 @@ async def process_group_validation(
             state = ValidationState(status=result.status, reason="Debug validation")
         else:
             filepaths = [f"{filepath}-{i}" for i in range(group_size)]
-            state = await process_group_files(validation_engine, filepaths, file_shas)
+            state = await process_group_files(
+                engine=validation_engine,
+                gcp_bucket=gcp_bucket,
+                filepaths=filepaths,
+                shas=file_shas,
+            )
         await server_state.complete_validation(
             filepath,
             state.status,
