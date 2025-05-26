@@ -14,6 +14,7 @@ from toplocvalidator.validation_server import (
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.validation_flow import (
     validate_file,
+    validate_group_files,
     initialize_gcp_bucket,
     delete_accepted_flag,
     set_accepted_flag,
@@ -177,8 +178,13 @@ async def process_group_validation(
 ) -> None:
     await server_state.start_validation(filepath)
     try:
-        result = await debug_validate_file(filepath, ", ".join(file_shas))
-        await server_state.complete_validation(filepath, result)
+        if hasattr(app.state, "debug_validation_time"):
+            result = await debug_validate_file(filepath, ", ".join(file_shas))
+            reason = "Debug validation"
+        else:
+            filepaths = [f"{filepath}-{i}" for i in range(group_size)]
+            result, reason = await validate_group_files(validation_engine, filepaths, file_shas)
+        await server_state.complete_validation(filepath, result, reason)
     except Exception as e:
         await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
         logger.error(f"Error validating {filepath}: {e}")
@@ -331,6 +337,13 @@ async def post_validate_group(
             logger.info(
                 f"File {filepath} has been seen but had status {server_state.validation_states[filepath].status.name}"
             )
+
+    # Validate input
+    if len(file_data.file_shas) != file_data.group_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Group size {file_data.group_size} does not match the number of file SHAs {len(file_data.file_shas)}",
+        )
 
     # Run validation in background without waiting for it to complete
     asyncio.create_task(
