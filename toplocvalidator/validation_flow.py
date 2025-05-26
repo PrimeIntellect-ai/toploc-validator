@@ -154,6 +154,7 @@ async def validate_file(
         except Exception:
             pass
 
+
 async def validate_group_files(
     engine: ValidationEngine,
     filepaths: list[str],
@@ -165,15 +166,21 @@ async def validate_group_files(
 
     try:
         # Retrieve file
-        pull_tasks = [gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath) for filepath in filepaths]
+        pull_tasks = [
+            gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
+            for filepath in filepaths
+        ]
         pull_results = await asyncio.gather(*pull_tasks)
         for filepath, pull_result in zip(filepaths, pull_results):
             if pull_result is not None:
                 try:
                     message = " ".join(pull_results[0].message.split(" ")[2:])
-                except:
+                except Exception:
                     message = str(pull_result)
-                return ValidationState(status=ValidationStatus.MISSING, reason=f"Error pulling {filepath}: {message}")
+                return ValidationState(
+                    status=ValidationStatus.MISSING,
+                    reason=f"Error pulling {filepath}: {message}",
+                )
 
         # Validate file
         if not env.SKIP_FILESHA_CHECK:

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from toplocvalidator.validation_server import (
     ValidationServer,
     ValidationStatus,
+    ValidationState,
 )
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.validation_flow import (
@@ -181,13 +182,22 @@ async def process_group_validation(
     try:
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, ", ".join(file_shas))
-            reason = "Debug validation"
+            state = ValidationState(status=result.status, reason="Debug validation")
         else:
             filepaths = [f"{filepath}-{i}" for i in range(group_size)]
             state = await validate_group_files(validation_engine, filepaths, file_shas)
-        await server_state.complete_validation(filepath, state.status, state.reason, state.failing_indices, state.input_flops, state.output_flops)
+        await server_state.complete_validation(
+            filepath,
+            state.status,
+            state.reason,
+            state.failing_indices,
+            state.input_flops,
+            state.output_flops,
+        )
     except Exception as e:
-        await server_state.complete_validation(filepath, ValidationStatus.CRASHED, reason=str(e))
+        await server_state.complete_validation(
+            filepath, ValidationStatus.CRASHED, reason=str(e)
+        )
         logger.error(f"Error validating {filepath}: {e}")
 
 

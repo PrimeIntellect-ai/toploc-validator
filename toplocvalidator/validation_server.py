@@ -59,7 +59,15 @@ class ValidationServer:
             self.validation_states[filepath] = ValidationState()
             return True
 
-    async def complete_validation(self, filepath: str, status: ValidationStatus, reason: str | None = None, failing_indices: list[int] | None = None, input_flops: int | None = None, output_flops: int | None = None):
+    async def complete_validation(
+        self,
+        filepath: str,
+        status: ValidationStatus,
+        reason: str | None = None,
+        failing_indices: list[int] | None = None,
+        input_flops: int | None = None,
+        output_flops: int | None = None,
+    ):
         """Complete a validation.
 
         Args:

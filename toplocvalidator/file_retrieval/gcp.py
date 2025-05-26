@@ -153,7 +153,9 @@ class GcpBucket:
             "Successfully downloaded %s to %s", full_blob_path, destination_path
         )
 
-    async def pull_async(self, blob_name: str, destination_path: str) -> Exception | None:
+    async def pull_async(
+        self, blob_name: str, destination_path: str
+    ) -> Exception | None:
         """
         Asynchronously download a file from the GCP bucket to a local path.
 
