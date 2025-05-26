@@ -6,8 +6,6 @@ from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_retrieval.gcp import GcpBucket
 from toplocvalidator.file_processing import batch_from_jsonl, batch_from_parquet
 import logging
-from typing import Optional
-from google.api_core.exceptions import NotFound
 from pathlib import Path
 import pyarrow.parquet as pq
 import pyarrow as pa
@@ -15,9 +13,6 @@ from toplocvalidator.parquet_stuff import load_parquet_other_checks
 import asyncio
 
 logger = logging.getLogger(__name__)
-
-gcp_bucket: Optional[GcpBucket] = None
-
 
 pa_schema = pa.schema(
     [
@@ -36,48 +31,15 @@ pa_schema = pa.schema(
 )
 
 
-def initialize_gcp_bucket(gcp_path: str) -> None:
-    """Initialize the GCP bucket with the given path."""
-    global gcp_bucket
-    if env.GCP_CREDENTIALS == "":
-        raise RuntimeError(
-            "GCP credentials not set. Please set the GCP_CREDENTIALS environment variable."
-        )
-    gcp_bucket = GcpBucket(gcp_path=gcp_path, credentials_base64=env.GCP_CREDENTIALS)
-
-
-def _get_accepted_flag_path(filepath: str) -> bool:
-    return Path(filepath).parent / "accepted" / Path(filepath).name
-
-
-def set_accepted_flag(filepath: str) -> None:
-    """Set the accepted flag for the given filepath."""
-    # Right now we just push a flag file to the bucket
-    with open(env.TMP_DIR / f"{filepath}.accepted", "w") as f:
-        f.write("1")
-    gcp_bucket.push(
-        env.TMP_DIR / f"{filepath}.accepted", _get_accepted_flag_path(filepath)
-    )
-
-
-async def delete_accepted_flag(filepath: str) -> bool:
-    """Delete the accepted flag for the given filepath."""
-    try:
-        gcp_bucket.delete(_get_accepted_flag_path(filepath))
-        return True
-    except NotFound:
-        return False
-
-
 async def process_file(
-    engine: ValidationEngine, filepath: str, sha: str
+    engine: ValidationEngine,
+    gcp_bucket: GcpBucket,
+    filepath: str,
+    sha: str,
 ) -> ValidationStatus:
     """
     Validate the file using the validation engine.
     """
-    if gcp_bucket is None:
-        raise RuntimeError("GCP bucket not initialized")
-
     try:
         # Retrieve file
         pull_result = await gcp_bucket.pull_async(filepath, env.TMP_DIR / filepath)
@@ -157,13 +119,11 @@ async def process_file(
 
 async def process_group_files(
     engine: ValidationEngine,
+    gcp_bucket: GcpBucket,
     filepaths: list[str],
     shas: list[str],
 ) -> ValidationState:
     """Validate a group of files."""
-    if gcp_bucket is None:
-        raise RuntimeError("GCP bucket not initialized")
-
     try:
         # Retrieve file
         pull_tasks = [

@@ -7,6 +7,13 @@ import logging
 from pydantic import BaseModel
 import argparse
 from contextlib import asynccontextmanager
+import shutil
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from typing import Annotated
+import subprocess
+
+from toplocvalidator import env
+from toplocvalidator.shardcast_downloader import run_main_bg
 from toplocvalidator.validation_server import (
     ValidationStateManager,
     ValidationStatus,
@@ -16,16 +23,8 @@ from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.validation_flow import (
     process_file,
     process_group_files,
-    initialize_gcp_bucket,
-    delete_accepted_flag,
-    set_accepted_flag,
 )
-from toplocvalidator import env
-from toplocvalidator.shardcast_downloader import run_main_bg
-import shutil
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from typing import Annotated
-import subprocess
+from toplocvalidator.file_retrieval.gcp import GcpBucket
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +32,19 @@ logger = logging.getLogger(__name__)
 
 server_state = ValidationStateManager()
 validation_engine = None
+
+gcp_bucket: GcpBucket | None = None
+
+
+def initialize_gcp_bucket(gcp_path: str) -> None:
+    """Initialize the GCP bucket with the given path."""
+    global gcp_bucket
+    if env.GCP_CREDENTIALS == "":
+        raise RuntimeError(
+            "GCP credentials not set. Please set the GCP_CREDENTIALS environment variable."
+        )
+    gcp_bucket = GcpBucket(gcp_path=gcp_path, credentials_base64=env.GCP_CREDENTIALS)
+
 
 # Add security scheme
 security = HTTPBearer()
@@ -145,7 +157,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
                 leaky_bucket_dict[node_address] = max(
                     leaky_bucket_dict.get(node_address, 0) - 0.1, 0
                 )
-                set_accepted_flag(filepath)
+                gcp_bucket.set_accepted_flag(filepath)
             elif result == ValidationStatus.MISSING:
                 result = ValidationStatus.CRASHED  # TODO: This is for BC reasons
             else:
@@ -252,7 +264,7 @@ async def invalidate_file(filepath: str, token: Annotated[str, Depends(verify_to
     Parameters:
     - filepath (str): Path to the file to invalidate
     """
-    if await delete_accepted_flag(filepath):
+    if await gcp_bucket.delete_accepted_flag(filepath):
         return {"message": f"Invalidated {filepath}"}
     else:
         return {"message": f"{filepath} wasn't accepted"}
