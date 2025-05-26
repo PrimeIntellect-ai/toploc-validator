@@ -183,10 +183,10 @@ async def process_group_validation(
             reason = "Debug validation"
         else:
             filepaths = [f"{filepath}-{i}" for i in range(group_size)]
-            result, reason = await validate_group_files(validation_engine, filepaths, file_shas)
-        await server_state.complete_validation(filepath, result, reason)
+            state = await validate_group_files(validation_engine, filepaths, file_shas)
+        await server_state.complete_validation(filepath, state.status, state.reason, state.failing_indices, state.input_flops, state.output_flops)
     except Exception as e:
-        await server_state.complete_validation(filepath, ValidationStatus.CRASHED)
+        await server_state.complete_validation(filepath, ValidationStatus.CRASHED, reason=str(e))
         logger.error(f"Error validating {filepath}: {e}")
 
 
@@ -277,12 +277,10 @@ async def get_group_validation_status(
 
     return {
         "status": server_state.validation_states[filepath].status.value,
-        "reason": server_state.validation_reasons[filepath],
-        "failing_indices": [1, 2]
-        if server_state.validation_states[filepath].status == ValidationStatus.REJECTED
-        else [],
-        "input_flops": 0,
-        "output_flops": 100,
+        "reason": server_state.validation_states[filepath].reason,
+        "failing_indices": server_state.validation_states[filepath].failing_indices,
+        "input_flops": server_state.validation_states[filepath].input_flops,
+        "output_flops": server_state.validation_states[filepath].output_flops,
         # "compute_time": 0, # this would require us to know what hardware they were on
     }
 
