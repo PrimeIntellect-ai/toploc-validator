@@ -148,14 +148,15 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
     try:
         # Use debug validation if debug time is set, otherwise use real validation
         if hasattr(app.state, "debug_validation_time"):
-            result = await debug_validate_file(filepath, sha)
+            state = await debug_validate_file(filepath, sha)
         else:
-            result = await process_file(
+            state = await process_file(
                 engine=validation_engine,
                 gcp_bucket=gcp_bucket,
                 filepath=filepath,
                 sha=sha,
             )
+            result = state.status
         try:
             await leaky_bucket_lock.acquire()
             if result == ValidationStatus.ACCEPTED:
