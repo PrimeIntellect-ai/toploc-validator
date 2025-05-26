@@ -3,7 +3,7 @@ ValidationState management
 - Handles storing the current state of validation for requests which are identified by filepath
 
 Note:
-- The ValidationServer will be called from the main server thread, so we make methods async to avoid blocking.
+- The ValidationStateManager will be called from the main server thread, so we make methods async to avoid blocking.
 """
 
 from typing import Dict
@@ -31,7 +31,7 @@ class ValidationState:
     output_flops: int = 0
 
 
-class ValidationServer:
+class ValidationStateManager:
     def __init__(self):
         self.validation_states: Dict[str, ValidationState] = {}
         # Lock for thread-safe operations

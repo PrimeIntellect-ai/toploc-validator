@@ -8,7 +8,7 @@ from pydantic import BaseModel
 import argparse
 from contextlib import asynccontextmanager
 from toplocvalidator.validation_server import (
-    ValidationServer,
+    ValidationStateManager,
     ValidationStatus,
     ValidationState,
 )
@@ -31,7 +31,7 @@ import subprocess
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-server_state = ValidationServer()
+server_state = ValidationStateManager()
 validation_engine = None
 
 # Add security scheme
