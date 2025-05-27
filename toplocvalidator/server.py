@@ -203,9 +203,9 @@ async def process_group_validation(
             result = await debug_validate_file(filepath, ", ".join(file_shas))
             state = ValidationState(status=result.status, reason="Debug validation")
         else:
-            filepath = Path(filepath)
+            p_filepath = Path(filepath)
             filepaths = [
-                str(filepath.with_name(f"{filepath.stem}-{i}{filepath.suffix}"))
+                str(p_filepath.with_name(f"{p_filepath.stem}-{i}{p_filepath.suffix}"))
                 for i in range(group_size)
             ]
             state = await process_group_files(
