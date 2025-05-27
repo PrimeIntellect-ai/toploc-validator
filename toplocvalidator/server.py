@@ -11,6 +11,7 @@ import shutil
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
 import subprocess
+from pathlib import Path
 
 from toplocvalidator import env
 from toplocvalidator.shardcast_downloader import run_main_bg
@@ -202,7 +203,11 @@ async def process_group_validation(
             result = await debug_validate_file(filepath, ", ".join(file_shas))
             state = ValidationState(status=result.status, reason="Debug validation")
         else:
-            filepaths = [f"{filepath}-{i}" for i in range(group_size)]
+            filepath = Path(filepath)
+            filepaths = [
+                str(filepath.with_name(f"{filepath.stem}-{i}{filepath.suffix}"))
+                for i in range(group_size)
+            ]
             state = await process_group_files(
                 engine=validation_engine,
                 gcp_bucket=gcp_bucket,
