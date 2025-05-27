@@ -177,8 +177,8 @@ def batch_from_file(
         ValueError: If the file is not a parquet or jsonl file.
     """
     if file_path.suffix == ".parquet":
-        return batch_from_parquet(file_path, sampling_rate)
+        return batch_from_parquet(str(file_path), sampling_rate)
     elif file_path.suffix == ".jsonl":
-        return batch_from_jsonl(file_path, sampling_rate)
+        return batch_from_jsonl(str(file_path), sampling_rate)
     else:
         raise ValueError(f"Unsupported file type: {file_path}")
