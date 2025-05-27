@@ -9,10 +9,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 from google.cloud import storage
 from google.oauth2 import service_account
+from google.api_core.exceptions import NotFound
 from queue import Queue
 from pathlib import Path
 
+from toplocvalidator import env
+
 logger = logging.getLogger(__name__)
+
+
+def _get_accepted_flag_path(filepath: str) -> Path:
+    return Path(filepath).parent / "accepted" / Path(filepath).name
 
 
 class GcpBucket:
@@ -214,6 +221,24 @@ class GcpBucket:
         """
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(self.thread_pool, self.delete, blob_name)
+
+    # TODO: async
+    def set_accepted_flag(self, filepath: str) -> None:
+        """Set the accepted flag for the given filepath."""
+        # Right now we just push a flag file to the bucket
+        flag_file_path = env.TMP_DIR / f"{filepath}.accepted"
+        flag_file_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(flag_file_path, "w") as f:
+            f.write("1")
+        self.push(flag_file_path, _get_accepted_flag_path(filepath))
+
+    async def delete_accepted_flag(self, filepath: str) -> bool:
+        """Delete the accepted flag for the given filepath."""
+        try:
+            await self.delete_async(_get_accepted_flag_path(filepath))
+            return True
+        except NotFound:
+            return False
 
     def __del__(self) -> None:
         """
