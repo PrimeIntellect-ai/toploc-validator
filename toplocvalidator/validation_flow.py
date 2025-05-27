@@ -104,17 +104,16 @@ async def process_file(
                     logger.error(f"Error reading schema for file {file}: {e}")
                     return False
 
-            if filepath.endswith(".parquet"):
-                if not validate_schema_pa_file(env.TMP_DIR / filepath):
-                    return ValidationState(
-                        status=ValidationStatus.REJECTED,
-                        reason=f"File {filepath} has incorrect parquet schema",
-                    )
-                if not load_parquet_other_checks(env.TMP_DIR / filepath):
-                    return ValidationState(
-                        status=ValidationStatus.REJECTED,
-                        reason=f"File {filepath} has incorrect parquet schema",
-                    )
+            if not validate_schema_pa_file(env.TMP_DIR / filepath):
+                return ValidationState(
+                    status=ValidationStatus.REJECTED,
+                    reason=f"File {filepath} has incorrect parquet schema",
+                )
+            if not load_parquet_other_checks(env.TMP_DIR / filepath):
+                return ValidationState(
+                    status=ValidationStatus.REJECTED,
+                    reason=f"File {filepath} has incorrect parquet schema",
+                )
 
         # Get InferenceEntries
         try:
