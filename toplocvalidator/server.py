@@ -148,7 +148,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
     try:
         # Use debug validation if debug time is set, otherwise use real validation
         if hasattr(app.state, "debug_validation_time"):
-            state = await debug_validate_file(filepath, sha)
+            result = await debug_validate_file(filepath, sha)
         else:
             state = await process_file(
                 engine=validation_engine,
