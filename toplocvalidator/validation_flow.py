@@ -245,7 +245,10 @@ async def process_group_files(
         return ValidationStatus.ACCEPTED
     except Exception as e:
         logger.error(f"Error validating file {filepath}: {e}")
-        return ValidationStatus.CRASHED
+        return ValidationState(
+            status=ValidationStatus.CRASHED,
+            reason=str(e),
+        )
     finally:
         try:
             os.remove(env.TMP_DIR / filepath)
