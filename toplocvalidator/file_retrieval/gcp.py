@@ -18,7 +18,7 @@ from toplocvalidator import env
 logger = logging.getLogger(__name__)
 
 
-def _get_accepted_flag_path(filepath: str) -> str:
+def _get_accepted_flag_path(filepath: str) -> Path:
     return Path(filepath).parent / "accepted" / Path(filepath).name
 
 
