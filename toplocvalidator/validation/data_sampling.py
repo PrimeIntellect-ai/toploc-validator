@@ -1,10 +1,14 @@
+from typing import TYPE_CHECKING
 from datasets import load_dataset
 import numpy as np
-from transformers import AutoTokenizer, PreTrainedTokenizer
+from transformers import AutoTokenizer
 
-tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+if TYPE_CHECKING:
+    from datasets import Dataset
+    from transformers import PreTrainedTokenizer
 
-_datasets = {}
+_tokenizers: dict[str, "PreTrainedTokenizer"] = {}
+_datasets: dict[str, "Dataset"] = {}
 
 
 def _get_dataset(dataset_name: str):
@@ -14,8 +18,16 @@ def _get_dataset(dataset_name: str):
     return _datasets[dataset_name]
 
 
+def _get_tokenizer(tokenizer_name: str):
+    """Cache the tokenizer"""
+    if tokenizer_name not in _tokenizers:
+        _tokenizers[tokenizer_name] = AutoTokenizer.from_pretrained(tokenizer_name)
+    return _tokenizers[tokenizer_name]
+
+
 def check_input_ids(
     input_ids: list[list[int]],
+    tokenizer_name: str,
     dataset_name: str,
     group_id: str,
     file_number: int,
@@ -50,7 +62,7 @@ def check_input_ids(
         ]
         for item, length_prompt in zip(batch, length_prompt_additions)
     ]
-    prompts = tokenizer.apply_chat_template(
+    prompts = _get_tokenizer(tokenizer_name).apply_chat_template(
         messages, tokenize=True, continue_final_message=True
     )
     for i in range(sampling_batch_size):
