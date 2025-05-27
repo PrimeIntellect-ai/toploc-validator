@@ -7,6 +7,7 @@ import uuid
 from typing import Any, Dict
 import pyarrow.dataset as ds
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -158,11 +159,13 @@ def batch_from_parquet(
     return ret
 
 
-def batch_from_file(file_path: str, sampling_rate: float = 1.0) -> list[InferenceEntry]:
+def batch_from_file(
+    file_path: Path, sampling_rate: float = 1.0
+) -> list[InferenceEntry]:
     """Load and parse inference entries from a file with optional random sampling.
 
     Args:
-        file_path (str): Path to the file containing inference entries.
+        file_path (Path): Path to the file containing inference entries.
             Must be a parquet or jsonl file.
         sampling_rate (float, optional): Fraction of entries to randomly sample from the file.
             Must be between 0.0 and 1.0. Defaults to 1.0 (use all entries).
@@ -173,9 +176,9 @@ def batch_from_file(file_path: str, sampling_rate: float = 1.0) -> list[Inferenc
     Raises:
         ValueError: If the file is not a parquet or jsonl file.
     """
-    if file_path.endswith(".parquet"):
+    if file_path.suffix == ".parquet":
         return batch_from_parquet(file_path, sampling_rate)
-    elif file_path.endswith(".jsonl"):
+    elif file_path.suffix == ".jsonl":
         return batch_from_jsonl(file_path, sampling_rate)
     else:
         raise ValueError(f"Unsupported file type: {file_path}")

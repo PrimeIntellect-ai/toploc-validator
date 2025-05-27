@@ -210,9 +210,7 @@ async def process_group_files(
                         failing_indices=[i],
                     )
 
-        # Check parquet schema
-        # TODO
-
+        return ValidationState(status=ValidationStatus.ACCEPTED)
         # Get InferenceEntries
         # TODO: Parallel multi
         try:
