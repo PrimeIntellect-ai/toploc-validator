@@ -86,8 +86,6 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
     required_columns = [
         "input_tokens",
         "output_tokens",
-        "input_logprobs",
-        "output_logprobs",
         "proofs",
     ]
 
@@ -103,11 +101,9 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
             continue
 
         # Process each row in the batch
-        for in_token, out_token, in_logprob, out_logprob, proof in zip(
+        for in_token, out_token, proof in zip(
             batch["input_tokens"],
             batch["output_tokens"],
-            batch["input_logprobs"],
-            batch["output_logprobs"],
             batch["proofs"],
         ):
             try:
@@ -115,7 +111,6 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
                     {
                         "input_ids": in_token.as_py(),
                         "output_ids": out_token.as_py(),
-                        "logprobs": in_logprob.as_py() + out_logprob.as_py(),
                         "proof": proof.as_py(),
                     }
                 )
