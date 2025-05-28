@@ -242,27 +242,24 @@ async def process_group_files(
                 failing_indices=[file_data.group_size - 1],
             )
 
-        return ValidationState(status=ValidationStatus.ACCEPTED)
-        # Validate batch
-        if env.USE_STEP_RELOAD:
-            step = int(filepath.split("/")[-2].split("_")[-1])
-            if step is None:
-                raise ValueError(f"Step not found in filepath: {filepath}")
-            # TODO: We cant go back to 0 atm
-            step = max(step - env.ASYNC_LEVEL, 0)
-        else:
-            step = None
-
-        validity, message = await engine.validate_entries(inference_entries, step)
+        validity, message = await engine.validate_entries(inference_entries, None)
         if validity == ValidationStatus.REJECTED:
             logger.info(f"Rejecting file {filepath} because of {message}")
-            return ValidationStatus.REJECTED
+            return ValidationState(
+                status=ValidationStatus.REJECTED,
+                reason=message,
+                failing_indices=[file_data.group_size - 1],
+            )
         elif validity == ValidationStatus.CRASHED:
             logger.error(f"Error validating file {filepath}: {message}")
-            return ValidationStatus.CRASHED
+            return ValidationState(
+                status=ValidationStatus.CRASHED,
+                reason=message,
+                failing_indices=[file_data.group_size - 1],
+            )
         else:
             logger.info(f"Accepting file {filepath}")
-        return ValidationStatus.ACCEPTED
+            return ValidationState(status=ValidationStatus.ACCEPTED)
     except Exception as e:
         logger.error(f"Error validating file {filepath}: {e}")
         return ValidationState(
