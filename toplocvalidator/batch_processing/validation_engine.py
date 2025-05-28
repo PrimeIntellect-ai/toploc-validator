@@ -282,7 +282,7 @@ def _validation_worker(
                 if failed:
                     break
             if not failed:
-                complete_validation(entries, ValidationStatus.ACCEPTED, "")
+                complete_validation(entries, ValidationStatus.ACCEPTED)
 
         except Exception as e:
             # Note: We include the traceback to make it easier to debug and repr to make it easier to debug.
