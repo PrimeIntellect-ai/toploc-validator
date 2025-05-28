@@ -24,6 +24,8 @@ from toplocvalidator.validation_server import ValidationStatus, ValidationState
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_retrieval.gcp import GcpBucket
 from toplocvalidator.file_processing import batch_from_file
+from toplocvalidator.validation.data_sampling import check_input_ids
+from toplocvalidator.datamodels import GroupValidationRequest
 
 logger = logging.getLogger(__name__)
 
@@ -169,13 +171,13 @@ async def process_group_files(
     engine: ValidationEngine,
     gcp_bucket: GcpBucket,
     filepaths: list[str],
-    shas: list[str],
+    file_data: GroupValidationRequest,
 ) -> ValidationState:
     """Validate a group of files.
     1. Retrieve files
-    2. Check sha(s)
-    3. Check file schema(s)
-    4. Extract InferenceEntries from file(s)
+    2. Check shas
+    3. Check file schemas
+    4. Extract InferenceEntries from files
     5. Validate InferenceEntries
     6. Cleanup temp resource
     7. Return ValidationState
@@ -194,10 +196,12 @@ async def process_group_files(
                     reason=f"Error pulling {filepath}: {_get_message(pull_result)}",
                 )
 
-        # Validate file
+        # Check shas
         if not env.SKIP_FILESHA_CHECK:
             # TODO: Parallelize and async so we dont block
-            for i, filepath, sha in zip(range(len(filepaths)), filepaths, shas):
+            for i, filepath, sha in zip(
+                range(len(filepaths)), filepaths, file_data.file_shas
+            ):
                 sha_from_file = sha256sum(env.TMP_DIR / filepath)
                 if sha_from_file != sha:
                     logger.info(
@@ -209,39 +213,54 @@ async def process_group_files(
                         failing_indices=[i],
                     )
 
-        return ValidationState(status=ValidationStatus.ACCEPTED)
         # Get InferenceEntries
         # TODO: Parallel multi
         try:
             inference_entries = batch_from_file(
-                env.TMP_DIR / filepaths[0], sampling_rate=env.TOPLOC_SAMPLING_RATE
+                env.TMP_DIR / filepaths[-1], sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
-        except ValueError as e:
+        except Exception as e:
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=str(e),
             )
 
-        # Validate batch
-        if env.USE_STEP_RELOAD:
-            step = int(filepath.split("/")[-2].split("_")[-1])
-            if step is None:
-                raise ValueError(f"Step not found in filepath: {filepath}")
-            # TODO: We cant go back to 0 atm
-            step = max(step - env.ASYNC_LEVEL, 0)
-        else:
-            step = None
+        result, message = check_input_ids(
+            input_ids=[entry.prompt_ids for entry in inference_entries],
+            tokenizer_name="Qwen/Qwen3-0.6B",
+            dataset_name="PrimeIntellect/INTELLECT-2-RL-Dataset",
+            group_id=file_data.group_id,
+            file_number=file_data.file_number,
+            sampling_batch_size=len(inference_entries) // env.SAMPLING_N,
+            sampling_n=env.SAMPLING_N,
+        )
+        if not result:
+            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
+            return ValidationState(
+                status=ValidationStatus.REJECTED,
+                reason=message,
+                failing_indices=[file_data.group_size - 1],
+            )
 
-        validity, message = await engine.validate_entries(inference_entries, step)
+        return ValidationState(status=ValidationStatus.ACCEPTED)
+        validity, message = await engine.validate_entries(inference_entries, None)
         if validity == ValidationStatus.REJECTED:
             logger.info(f"Rejecting file {filepath} because of {message}")
-            return ValidationStatus.REJECTED
+            return ValidationState(
+                status=ValidationStatus.REJECTED,
+                reason=message,
+                failing_indices=[file_data.group_size - 1],
+            )
         elif validity == ValidationStatus.CRASHED:
             logger.error(f"Error validating file {filepath}: {message}")
-            return ValidationStatus.CRASHED
+            return ValidationState(
+                status=ValidationStatus.CRASHED,
+                reason=message,
+                failing_indices=[file_data.group_size - 1],
+            )
         else:
             logger.info(f"Accepting file {filepath}")
-        return ValidationStatus.ACCEPTED
+            return ValidationState(status=ValidationStatus.ACCEPTED)
     except Exception as e:
         logger.error(f"Error validating file {filepath}: {e}")
         return ValidationState(

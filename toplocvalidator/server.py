@@ -26,6 +26,7 @@ from toplocvalidator.validation_flow import (
     process_group_files,
 )
 from toplocvalidator.file_retrieval.gcp import GcpBucket
+from toplocvalidator.datamodels import GroupValidationRequest
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -192,27 +193,24 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
 
 async def process_group_validation(
     filepath: str,
-    file_shas: list[str],
-    group_id: str,
-    file_number: int,
-    group_size: int,
+    file_data: GroupValidationRequest,
 ) -> None:
     await server_state.start_validation(filepath)
     try:
         if hasattr(app.state, "debug_validation_time"):
-            result = await debug_validate_file(filepath, ", ".join(file_shas))
+            result = await debug_validate_file(filepath, ", ".join(file_data.file_shas))
             state = ValidationState(status=result.status, reason="Debug validation")
         else:
             p_filepath = Path(filepath)
             filepaths = [
                 str(p_filepath.with_name(f"{p_filepath.stem}-{i}{p_filepath.suffix}"))
-                for i in range(group_size)
+                for i in range(file_data.group_size)
             ]
             state = await process_group_files(
                 engine=validation_engine,
                 gcp_bucket=gcp_bucket,
                 filepaths=filepaths,
-                shas=file_shas,
+                file_data=file_data,
             )
         await server_state.complete_validation(
             filepath,
@@ -340,13 +338,6 @@ async def root(token: Annotated[str, Depends(verify_token)]):
     return "OK"
 
 
-class GroupValidationRequest(BaseModel):
-    file_shas: list[str]
-    group_id: str
-    file_number: int
-    group_size: int
-
-
 # Note: we still need filepath here because it might be in a directory
 @app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
 async def validate_grouped_files(
@@ -394,10 +385,7 @@ async def validate_grouped_files(
     asyncio.create_task(
         process_group_validation(
             filepath,
-            file_data.file_shas,
-            file_data.group_id,
-            file_data.file_number,
-            file_data.group_size,
+            file_data,
         )
     )
 
