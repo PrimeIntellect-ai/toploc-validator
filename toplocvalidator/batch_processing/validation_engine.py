@@ -183,9 +183,6 @@ def _validation_worker(
                     topk=config.topk,
                     skip_prefill=True,
                 )
-                if env.DEBUG_ALWAYS_ACCEPT:
-                    logger.info(f"Results: {results}")
-                    continue
 
                 # HACK: Temporary forgiveness
                 if (
