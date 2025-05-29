@@ -112,6 +112,14 @@ def _validation_worker(
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
     current_step = 0
 
+    def complete_validation(
+        entries: "list[InferenceEntry]",
+        status: ValidationStatus,
+        reason: Optional[str] = None,
+    ):
+        rid_to_output[entries[0].rid] = (status, reason)
+        rid_to_event[entries[0].rid].set()
+
     while True:
         try:
             val_input = input_queue.get()
@@ -120,24 +128,22 @@ def _validation_worker(
 
             entries = val_input.entries
             step = val_input.step
+
+            # Load model weights for the given step
             if step is not None and step != current_step:
-                # We should not error if the model is still downloading.
-                # Lets wait for now
                 if not (env.SHARDCAST_OUTPUT_DIR / f"step_{step}/stable").exists():
                     if env.REJECT_BAD_VERSIONS:
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Step {step} not downloaded",
                         )
-                        rid_to_event[entries[0].rid].set()
-                        failed = True
                     else:
-                        rid_to_output[entries[0].rid] = (
-                            ValidationStatus.CRASHED,
-                            f"Step {step} not downloaded",
+                        complete_validation(
+                            entries,
+                            ValidationStatus.ACCEPTED,
+                            f"Step {step} not downloaded. Skipped.",
                         )
-                        rid_to_event[entries[0].rid].set()
-                        failed = True
                     continue
                 reload_model_weights(
                     llm, env.SHARDCAST_OUTPUT_DIR / f"step_{step}/model.safetensors"
@@ -151,11 +157,11 @@ def _validation_worker(
                 if (
                     len(entry.output_ids) + config.decode_batch_size - 2
                 ) // config.decode_batch_size != len(entry.proofs):
-                    rid_to_output[entries[0].rid] = (
+                    complete_validation(
+                        entries,
                         ValidationStatus.REJECTED,
                         "Output length does not match number of proofs",
                     )
-                    rid_to_event[entries[0].rid].set()
                     failed = True
                     break
 
@@ -183,9 +189,6 @@ def _validation_worker(
                     topk=config.topk,
                     skip_prefill=True,
                 )
-                if env.DEBUG_ALWAYS_ACCEPT:
-                    logger.info(f"Results: {results}")
-                    continue
 
                 # HACK: Temporary forgiveness
                 if (
@@ -209,34 +212,33 @@ def _validation_worker(
                     )
                     logger.debug(f"Bad results: {bad_results}")
                     if allowance < 0:
-                        rid_to_output[entries[0].rid] = (
-                            ValidationStatus.REJECTED,
-                            f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})"
-                            f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})",
+                        error_message = f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})\n"
+                        error_message += f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})"
+                        complete_validation(
+                            entries, ValidationStatus.REJECTED, error_message
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                     if any(
                         result.mant_err_mean > config.mant_mean_threshold
                         for result in bad_results
                     ):
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Mantissa error mean above {config.mant_mean_threshold} for {bad_results}",
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                     if any(
                         result.mant_err_median > config.mant_median_threshold
                         for result in bad_results
                     ):
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Mantissa error median above {config.mant_median_threshold} for {bad_results}",
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                     results = filtered_results
@@ -245,29 +247,29 @@ def _validation_worker(
                 for result in results:
                     if result.exp_mismatches > config.exp_mismatch_threshold:
                         logger.info(f"Results: {results}")
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Exp mismatch above {config.exp_mismatch_threshold}",
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                     if result.mant_err_mean > config.mant_mean_threshold:
                         logger.info(f"Results: {results}")
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Mantissa error mean above {config.mant_mean_threshold}",
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                     if result.mant_err_median > config.mant_median_threshold:
                         logger.info(f"Results: {results}")
-                        rid_to_output[entries[0].rid] = (
+                        complete_validation(
+                            entries,
                             ValidationStatus.REJECTED,
                             f"Mantissa error median above {config.mant_median_threshold}",
                         )
-                        rid_to_event[entries[0].rid].set()
                         failed = True
                         break
                 else:
@@ -280,19 +282,18 @@ def _validation_worker(
                 if failed:
                     break
             if not failed:
-                rid_to_output[entries[0].rid] = (ValidationStatus.ACCEPTED, None)
-                rid_to_event[entries[0].rid].set()
+                complete_validation(entries, ValidationStatus.ACCEPTED)
 
         except Exception as e:
             # Note: We include the traceback to make it easier to debug and repr to make it easier to debug.
             import traceback
 
             traceback.print_exc()
-            rid_to_output[entries[0].rid] = (
+            complete_validation(
+                entries,
                 ValidationStatus.CRASHED,
                 f"Validation error: {repr(e)} {str(e)}",
             )
-            rid_to_event[entries[0].rid].set()
 
 
 # This is essentially a wrapper around the validation worker process to make validate_entry awaitable by the main event loop.
