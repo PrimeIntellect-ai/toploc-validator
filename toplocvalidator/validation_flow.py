@@ -242,7 +242,6 @@ async def process_group_files(
                 failing_indices=[file_data.group_size - 1],
             )
 
-        return ValidationState(status=ValidationStatus.ACCEPTED)
         validity, message = await engine.validate_entries(inference_entries, None)
         if validity == ValidationStatus.REJECTED:
             logger.info(f"Rejecting file {filepath} because of {message}")
