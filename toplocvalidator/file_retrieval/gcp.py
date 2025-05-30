@@ -228,8 +228,8 @@ class GcpBucket:
         # Right now we just push a flag file to the bucket
         flag_file_path = env.TMP_DIR / f"{filepath}.accepted"
         flag_file_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(flag_file_path, "w") as f:
-            f.write("1")
+        with open(flag_file_path, "w"):
+            pass
         self.push(flag_file_path, _get_accepted_flag_path(filepath))
 
     async def delete_accepted_flag(self, filepath: str) -> bool:

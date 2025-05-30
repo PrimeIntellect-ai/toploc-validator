@@ -4,12 +4,12 @@ import os
 
 if TYPE_CHECKING:
     TMP_DIR: Path = Path("/tmp/toplocvalidator")
-    DISABLE_CACHING: bool = False # Feature flag
-    USE_STEP_RELOAD: bool = False # Feature flag
+    DISABLE_CACHING: bool = False  # Feature flag
+    USE_STEP_RELOAD: bool = False  # Feature flag
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
     # Filesha check
-    SKIP_FILESHA_CHECK: bool = False # Feature flag
+    SKIP_FILESHA_CHECK: bool = False  # Feature flag
     # Async check
     REJECT_BAD_VERSIONS: bool = True
     ASYNC_LEVEL: int = 1
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     SHARDCAST_VERSIONS_TO_KEEP: int = -1
     SHARDCAST_BACKLOG_VERSION: int = -1
 
-    DEBUG_ALWAYS_ACCEPT: bool = False # Feature flag
+    DEBUG_ALWAYS_ACCEPT: bool = False  # Feature flag
     ENABLE_VLLM_TQDM: bool = False
     # Toploc 1 check
     TOPLOC_SAMPLING_RATE: float = 1.0
@@ -28,8 +28,6 @@ if TYPE_CHECKING:
 
     TOPLOC_LOG_LEVEL: str = "INFO"
     TOPLOC_LEAKY_CONST: int = 3
-    # Data sampling check
-    SAMPLING_N: int = 8
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -69,7 +67,6 @@ _env = {
     "REJECT_BAD_VERSIONS": lambda: os.getenv("REJECT_BAD_VERSIONS", "true").lower()
     in ["true", "1", "yes", "y"],
     "TOPLOC_LEAKY_CONST": lambda: int(os.getenv("TOPLOC_LEAKY_CONST", "3")),
-    "SAMPLING_N": lambda: int(os.getenv("SAMPLING_N", "8")),
 }
 
 

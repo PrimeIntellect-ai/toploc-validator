@@ -212,6 +212,9 @@ async def process_group_validation(
                 filepaths=filepaths,
                 file_data=file_data,
             )
+            if state.status == ValidationStatus.ACCEPTED:
+                for f in filepaths:
+                    gcp_bucket.set_accepted_flag(f)
         await server_state.complete_validation(
             filepath,
             state.status,
