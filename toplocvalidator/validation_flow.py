@@ -57,6 +57,11 @@ def _get_message(exception: GoogleAPICallError | Exception) -> str:
         return str(exception)
 
 
+def _get_sampling_n_and_dataset_name(filepath: str) -> tuple[int, str]:
+    p_filepath = Path(filepath)
+    return int(p_filepath.stem.split("-")[0]), str(p_filepath.parent)
+
+
 async def process_file(
     engine: ValidationEngine,
     gcp_bucket: GcpBucket,
@@ -229,14 +234,15 @@ async def process_group_files(
                 reason=str(e),
             )
 
+        sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
         result, message = check_input_ids(
             input_ids=[entry.prompt_ids for entry in inference_entries],
-            tokenizer_name="Qwen/Qwen3-0.6B",
-            dataset_name="PrimeIntellect/INTELLECT-2-RL-Dataset",
+            tokenizer_name=engine.model_name_or_path,
+            dataset_name=dataset_name,
             group_id=file_data.group_id,
             file_number=file_data.file_number,
-            sampling_batch_size=len(inference_entries) // env.SAMPLING_N,
-            sampling_n=env.SAMPLING_N,
+            sampling_batch_size=len(inference_entries) // sampling_n,
+            sampling_n=sampling_n,
         )
         if not result:
             logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
