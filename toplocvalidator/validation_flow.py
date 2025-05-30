@@ -244,7 +244,7 @@ async def process_group_files(
             sampling_batch_size=len(inference_entries) // sampling_n,
             sampling_n=sampling_n,
         )
-        if not result:
+        if not env.SKIP_DATA_SAMPLING_CHECK and not result:
             logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
             return ValidationState(
                 status=ValidationStatus.REJECTED,
