@@ -254,30 +254,31 @@ async def process_group_files(
 
         validity, message = await engine.validate_entries(inference_entries, None)
         if validity == ValidationStatus.REJECTED:
-            logger.info(f"Rejecting file {filepath} because of {message}")
+            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
             return ValidationState(
                 status=ValidationStatus.REJECTED,
                 reason=message,
                 failing_indices=[file_data.group_size - 1],
             )
         elif validity == ValidationStatus.CRASHED:
-            logger.error(f"Error validating file {filepath}: {message}")
+            logger.error(f"Error validating file {filepaths[-1]}: {message}")
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=message,
                 failing_indices=[file_data.group_size - 1],
             )
         else:
-            logger.info(f"Accepting file {filepath}")
+            logger.info(f"Accepting file {filepaths[-1]}")
             return ValidationState(status=ValidationStatus.ACCEPTED)
     except Exception as e:
-        logger.error(f"Error validating file {filepath}: {e}")
+        logger.error(f"Error validating file {filepaths[-1]}: {e}")
         return ValidationState(
             status=ValidationStatus.CRASHED,
             reason=str(e),
         )
     finally:
-        try:
-            os.remove(env.TMP_DIR / filepath)
-        except Exception:
-            pass
+        for filepath in filepaths:
+            try:
+                os.remove(env.TMP_DIR / filepath)
+            except Exception:
+                pass
