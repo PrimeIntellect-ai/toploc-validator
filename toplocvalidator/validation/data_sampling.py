@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 from datasets import load_dataset
 import numpy as np
 from transformers import AutoTokenizer
+import logging
 
 if TYPE_CHECKING:
     from datasets import Dataset
@@ -9,6 +10,8 @@ if TYPE_CHECKING:
 
 _tokenizers: dict[str, "PreTrainedTokenizer"] = {}
 _datasets: dict[str, "Dataset"] = {}
+
+logger = logging.getLogger(__name__)
 
 
 def _get_dataset(dataset_name: str):
@@ -68,5 +71,12 @@ def check_input_ids(
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
             if input_ids[i * sampling_n + j] != prompts[i]:
+                logger.info(input_ids[i * sampling_n + j])
+                logger.info(prompts[i])
+
+                logger.info(
+                    _get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
+                )
+                logger.info(_get_tokenizer(tokenizer_name).decode(prompts[i]))
                 return False, f"input_ids[{i * sampling_n + j}] != prompts[{i}]"
     return True, ""
