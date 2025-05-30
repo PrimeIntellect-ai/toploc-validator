@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     USE_STEP_RELOAD: bool = False  # Feature flag
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
+    SKIP_DATA_SAMPLING_CHECK: bool = False  # Feature flag
     # Filesha check
     SKIP_FILESHA_CHECK: bool = False  # Feature flag
     # Async check
@@ -67,6 +68,10 @@ _env = {
     "REJECT_BAD_VERSIONS": lambda: os.getenv("REJECT_BAD_VERSIONS", "true").lower()
     in ["true", "1", "yes", "y"],
     "TOPLOC_LEAKY_CONST": lambda: int(os.getenv("TOPLOC_LEAKY_CONST", "3")),
+    "SKIP_DATA_SAMPLING_CHECK": lambda: os.getenv(
+        "SKIP_DATA_SAMPLING_CHECK", "false"
+    ).lower()
+    in ["true", "1", "yes", "y"],
 }
 
 
