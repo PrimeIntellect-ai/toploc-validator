@@ -83,6 +83,33 @@ class ValidationConfig:
 
 
 @dataclass
+class ValidationOutput:
+    """Container for validation results and synchronization."""
+
+    status: Optional[ValidationStatus] = None
+    message: Optional[str] = None
+    failing_stage: Optional[int] = None
+    event: Optional["Event"] = None
+
+    def set_result(
+        self,
+        status: ValidationStatus,
+        message: Optional[str] = None,
+        failing_stage: Optional[int] = None,
+    ) -> None:
+        """Set the validation result and signal completion."""
+        self.status = status
+        self.message = message
+        self.failing_stage = failing_stage
+        if self.event is not None:
+            self.event.set()
+
+    def get_result(self) -> Tuple[ValidationStatus, Optional[str], Optional[int]]:
+        """Get the validation result as a tuple."""
+        return self.status, self.message, self.failing_stage
+
+
+@dataclass
 class ValidationInput:
     entries: "list[InferenceEntry]"
     intermediate_entries: "list[list[InferenceEntry]] | None" = None
@@ -94,8 +121,7 @@ def _validation_worker(
     tp: int,
     config: ValidationConfig,
     input_queue: "Queue[Optional[ValidationInput]]",
-    rid_to_output: Dict[str, Tuple[ValidationStatus, Optional[str], Optional[int]]],
-    rid_to_event: "Dict[str, Event]",
+    rid_to_output: "Dict[str, ValidationOutput]",
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
     import vllm
@@ -138,8 +164,8 @@ def _validation_worker(
         reason: Optional[str] = None,
         failing_stage: Optional[int] = None,
     ):
-        rid_to_output[entries[0].rid] = (status, reason, failing_stage)
-        rid_to_event[entries[0].rid].set()
+        validation_output = rid_to_output[entries[0].rid]
+        validation_output.set_result(status, reason, failing_stage)
 
     while True:
         try:
@@ -387,11 +413,8 @@ class ValidationEngine:
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_pretrained()
         """
         self.manager = mp.Manager()
-        self.input_queue: "Queue[Optional[InferenceEntry]]" = mp.Queue()
-        self.rid_to_output: Dict[
-            str, Tuple[ValidationStatus, Optional[str], Optional[int]]
-        ] = self.manager.dict()
-        self.rid_to_event: "Dict[str, Event]" = self.manager.dict()
+        self.input_queue: "Queue[Optional[ValidationInput]]" = mp.Queue()
+        self.rid_to_output: "Dict[str, ValidationOutput]" = self.manager.dict()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.tp = tp
@@ -407,7 +430,6 @@ class ValidationEngine:
                 self.config,
                 self.input_queue,
                 self.rid_to_output,
-                self.rid_to_event,
             ),
         )
         self.worker.start()
@@ -427,16 +449,18 @@ class ValidationEngine:
         # Send entry to worker process
         # Note: We use the first entry's rid to coordinate the validation of all entries.
         # Probably better to refactor rid to an entries object but this works for now.
-        self.rid_to_event[entries[0].rid] = self.manager.Event()
+        validation_output = ValidationOutput(event=self.manager.Event())
+        self.rid_to_output[entries[0].rid] = validation_output
+
         start_time = time.time()
         await loop.run_in_executor(
             None, self.input_queue.put, ValidationInput(entries, None, step)
         )
         # Get result from worker process
-        await loop.run_in_executor(None, self.rid_to_event[entries[0].rid].wait)
+        await loop.run_in_executor(None, validation_output.event.wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
-        result = self.rid_to_output[entries[0].rid]
-        del self.rid_to_event[entries[0].rid]
+
+        result = validation_output.get_result()
         del self.rid_to_output[entries[0].rid]
         # Return only status and message for backward compatibility
         return result[0], result[1]
@@ -456,8 +480,11 @@ class ValidationEngine:
         """
         if step is not None:
             raise NotImplementedError("Step is not supported for grouped entries yet")
+
         loop = asyncio.get_event_loop()
-        self.rid_to_event[main_entries[0].rid] = self.manager.Event()
+        validation_output = ValidationOutput(event=self.manager.Event())
+        self.rid_to_output[main_entries[0].rid] = validation_output
+
         start_time = time.time()
         await loop.run_in_executor(
             None,
@@ -465,10 +492,10 @@ class ValidationEngine:
             ValidationInput(main_entries, intermediate_entries, step),
         )
         # Get result from worker process
-        await loop.run_in_executor(None, self.rid_to_event[main_entries[0].rid].wait)
+        await loop.run_in_executor(None, validation_output.event.wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
-        result = self.rid_to_output[main_entries[0].rid]
-        del self.rid_to_event[main_entries[0].rid]
+
+        result = validation_output.get_result()
         del self.rid_to_output[main_entries[0].rid]
         return result
 
