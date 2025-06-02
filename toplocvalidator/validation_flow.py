@@ -234,25 +234,43 @@ async def process_group_files(
                 reason=str(e),
             )
 
-        sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
-        result, message = check_input_ids(
-            input_ids=[entry.prompt_ids for entry in inference_entries],
-            tokenizer_name=engine.model_name_or_path,
-            dataset_name=dataset_name,
-            group_id=file_data.group_id,
-            file_number=file_data.file_number,
-            sampling_batch_size=len(inference_entries) // sampling_n,
-            sampling_n=sampling_n,
-        )
-        if not env.SKIP_DATA_SAMPLING_CHECK and not result:
-            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
-            return ValidationState(
-                status=ValidationStatus.REJECTED,
-                reason=message,
-                failing_indices=[file_data.group_size - 1],
-            )
+        intermediate_entries = []
+        for i, filepath in enumerate(filepaths[:-1]):
+            try:
+                intermediate_entries.append(
+                    batch_from_file(
+                        env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
+                    )
+                )
+            except Exception as e:
+                return ValidationState(
+                    status=ValidationStatus.CRASHED,
+                    reason=str(e),
+                    failing_indices=[i],
+                )
 
-        validity, message = await engine.validate_entries(inference_entries, None)
+        if not env.SKIP_DATA_SAMPLING_CHECK:
+            sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
+            result, message = check_input_ids(
+                input_ids=[entry.prompt_ids for entry in inference_entries],
+                tokenizer_name=engine.model_name_or_path,
+                dataset_name=dataset_name,
+                group_id=file_data.group_id,
+                file_number=file_data.file_number,
+                sampling_batch_size=len(inference_entries) // sampling_n,
+                sampling_n=sampling_n,
+            )
+            if not result:
+                logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
+                return ValidationState(
+                    status=ValidationStatus.REJECTED,
+                    reason=message,
+                    failing_indices=[file_data.group_size - 1],
+                )
+
+        validity, message = await engine.validate_grouped_entries(
+            inference_entries, intermediate_entries
+        )
         if validity == ValidationStatus.REJECTED:
             logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
             return ValidationState(
