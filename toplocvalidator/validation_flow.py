@@ -26,6 +26,9 @@ from toplocvalidator.file_retrieval.gcp import GcpBucket
 from toplocvalidator.file_processing import batch_from_file
 from toplocvalidator.validation.data_sampling import check_input_ids
 from toplocvalidator.datamodels import GroupValidationRequest
+from toplocvalidator.file_processing.work_counting import (
+    get_inference_input_output_flops,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -269,7 +272,22 @@ async def process_group_files(
             )
         else:
             logger.info(f"Accepting file {filepaths[-1]}")
-            return ValidationState(status=ValidationStatus.ACCEPTED)
+            flop_counts = [
+                get_inference_input_output_flops(
+                    engine.model_name_or_path,
+                    len(entry.prompt_ids),
+                    len(entry.output_ids),
+                )
+                for entry in inference_entries
+            ]
+            input_flops = sum(i[0] for i in flop_counts)
+            output_flops = sum(i[1] for i in flop_counts)
+            logger.info(f"Input flops: {input_flops}, Output flops: {output_flops}")
+            return ValidationState(
+                status=ValidationStatus.ACCEPTED,
+                input_flops=input_flops,
+                output_flops=output_flops,
+            )
     except Exception as e:
         logger.error(f"Error validating file {filepaths[-1]}: {e}")
         return ValidationState(
