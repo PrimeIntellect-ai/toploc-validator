@@ -85,6 +85,7 @@ class ValidationConfig:
 @dataclass
 class ValidationInput:
     entries: "list[InferenceEntry]"
+    intermediate_entries: "list[list[InferenceEntry]] | None" = None
     step: Optional[int] = None
 
 
@@ -92,7 +93,7 @@ def _validation_worker(
     model_name: str,
     tp: int,
     config: ValidationConfig,
-    input_queue: "Queue[Optional[InferenceEntry]]",
+    input_queue: "Queue[Optional[ValidationInput]]",
     rid_to_output: Dict[str, Tuple[bool, Optional[str]]],
     rid_to_event: "Dict[str, Event]",
 ) -> None:
@@ -107,6 +108,25 @@ def _validation_worker(
 
     def logits_processor_hook(module, input):
         saved_activations.append(input[1])
+
+    STAGES = 2
+    num_hidden_layers = len(model.model.layers)
+    assert num_hidden_layers % STAGES == 0
+    hidden_layer_per_stage = num_hidden_layers // STAGES
+    handles = []
+    intermediate_saved_activations = [[] for _ in range(STAGES - 1)]
+    for i in range(STAGES - 1):
+        _closed_reference = intermediate_saved_activations[i]
+
+        def intermediate_hook(module, input):
+            _closed_reference.append(input[1].clone())
+
+        handles.append(
+            model.model.layers[
+                (i + 1) * hidden_layer_per_stage
+            ].register_forward_pre_hook(intermediate_hook)
+        )
+        print(f"Layer: {(i + 1) * hidden_layer_per_stage}")
 
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
@@ -151,7 +171,7 @@ def _validation_worker(
                 current_step = step
 
             failed = False
-            for entry in entries:
+            for i, entry in enumerate(entries):
                 # We need to -1 because the last token has no hidden state.
                 # We also need to + decode_batch_size - 1 to round up.
                 if (
@@ -182,6 +202,7 @@ def _validation_worker(
                 hidden_states = full_hidden_states[len(entry.prompt_ids) :]
                 saved_activations.clear()
 
+                print(f"Hidden states: {hidden_states.abs().mean()}")
                 results = verify_proofs(
                     hidden_states,
                     entry.proofs,
@@ -189,6 +210,23 @@ def _validation_worker(
                     topk=config.topk,
                     skip_prefill=True,
                 )
+
+                if val_input.intermediate_entries is not None:
+                    for stage in range(STAGES - 1):
+                        intermediate_hidden_states = torch.concat(
+                            intermediate_saved_activations[stage], dim=0
+                        )
+                        print(
+                            f"Intermediate hidden states: {intermediate_hidden_states.abs().mean()}"
+                        )
+                        intermediate_results = verify_proofs(
+                            intermediate_hidden_states,
+                            val_input.intermediate_entries[stage][i].proofs,
+                            decode_batching_size=config.decode_batch_size,
+                            topk=config.topk,
+                            skip_prefill=True,
+                        )
+                        print(f"Intermediate results: {intermediate_results}")
 
                 # HACK: Temporary forgiveness
                 if (
@@ -350,7 +388,7 @@ class ValidationEngine:
         self.rid_to_event[entries[0].rid] = self.manager.Event()
         start_time = time.time()
         await loop.run_in_executor(
-            None, self.input_queue.put, ValidationInput(entries, step)
+            None, self.input_queue.put, ValidationInput(entries, None, step)
         )
         # Get result from worker process
         await loop.run_in_executor(None, self.rid_to_event[entries[0].rid].wait)
@@ -358,6 +396,30 @@ class ValidationEngine:
         result = self.rid_to_output[entries[0].rid]
         del self.rid_to_event[entries[0].rid]
         del self.rid_to_output[entries[0].rid]
+        return result
+
+    async def validate_grouped_entries(
+        self,
+        main_entries: "list[InferenceEntry]",
+        intermediate_entries: "list[list[InferenceEntry]]",
+        step: Optional[int] = None,
+    ) -> Tuple[ValidationStatus, Optional[str]]:
+        if step is not None:
+            raise NotImplementedError("Step is not supported for grouped entries yet")
+        loop = asyncio.get_event_loop()
+        self.rid_to_event[main_entries[0].rid] = self.manager.Event()
+        start_time = time.time()
+        await loop.run_in_executor(
+            None,
+            self.input_queue.put,
+            ValidationInput(main_entries, intermediate_entries, step),
+        )
+        # Get result from worker process
+        await loop.run_in_executor(None, self.rid_to_event[main_entries[0].rid].wait)
+        logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
+        result = self.rid_to_output[main_entries[0].rid]
+        del self.rid_to_event[main_entries[0].rid]
+        del self.rid_to_output[main_entries[0].rid]
         return result
 
     def stop(self):
