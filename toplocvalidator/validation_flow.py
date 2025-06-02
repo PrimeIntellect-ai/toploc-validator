@@ -282,7 +282,7 @@ async def process_group_files(
             ]
             input_flops = sum(i[0] for i in flop_counts)
             output_flops = sum(i[1] for i in flop_counts)
-            print(f"Input flops: {input_flops}, Output flops: {output_flops}")
+            logger.info(f"Input flops: {input_flops}, Output flops: {output_flops}")
             return ValidationState(
                 status=ValidationStatus.ACCEPTED,
                 input_flops=input_flops,
