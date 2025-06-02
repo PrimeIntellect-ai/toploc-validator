@@ -267,29 +267,50 @@ async def process_group_files(
                 return ValidationState(
                     status=ValidationStatus.REJECTED,
                     reason=message,
-                    failing_indices=[file_data.group_size - 1],
+                    failing_indices=[len(filepaths) - 1],
                 )
 
-        validity, message = await engine.validate_grouped_entries(
+        # Validate all stages in a single forward pass
+        validity, message, failing_stage_idx = await engine.validate_grouped_entries(
             final_entries, intermediate_entries_list
         )
+
         if validity == ValidationStatus.REJECTED:
-            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
+            # Map the failing stage index to the file index
+            # failing_stage_idx: 0 to len(intermediate_entries_list)-1 = intermediate stages
+            #                   len(intermediate_entries_list) = final stage
+            if failing_stage_idx is None or failing_stage_idx >= len(
+                intermediate_entries_list
+            ):
+                # Final stage failed
+                failing_file_index = len(filepaths) - 1
+                logger.info(
+                    f"Rejecting final file {filepaths[-1]} because of {message}"
+                )
+            else:
+                # Intermediate stage failed
+                failing_file_index = failing_stage_idx
+                logger.info(
+                    f"Rejecting due to intermediate file at index {failing_file_index}: "
+                    f"{filepaths[failing_file_index]} - {message}"
+                )
+
             return ValidationState(
                 status=ValidationStatus.REJECTED,
                 reason=message,
-                failing_indices=[file_data.group_size - 1],
+                failing_indices=[failing_file_index],
             )
         elif validity == ValidationStatus.CRASHED:
-            logger.error(f"Error validating file {filepaths[-1]}: {message}")
+            logger.error(f"Error validating files: {message}")
+            # For crashes, we don't know which specific file caused it
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=message,
-                failing_indices=[file_data.group_size - 1],
             )
         else:
-            logger.info(f"Accepting file {filepaths[-1]}")
+            logger.info("Accepting all files")
             return ValidationState(status=ValidationStatus.ACCEPTED)
+
     except Exception as e:
         logger.error(f"Error validating files: {e}")
         return ValidationState(
