@@ -202,7 +202,6 @@ def _validation_worker(
                 hidden_states = full_hidden_states[len(entry.prompt_ids) :]
                 saved_activations.clear()
 
-                print(f"Hidden states: {hidden_states.abs().mean()}")
                 results = verify_proofs(
                     hidden_states,
                     entry.proofs,
@@ -216,9 +215,10 @@ def _validation_worker(
                         intermediate_hidden_states = torch.concat(
                             intermediate_saved_activations[stage], dim=0
                         )
-                        print(
-                            f"Intermediate hidden states: {intermediate_hidden_states.abs().mean()}"
-                        )
+                        intermediate_saved_activations[stage].clear()
+                        intermediate_hidden_states = intermediate_hidden_states[
+                            len(entry.prompt_ids) :
+                        ]
                         intermediate_results = verify_proofs(
                             intermediate_hidden_states,
                             val_input.intermediate_entries[stage][i].proofs,
