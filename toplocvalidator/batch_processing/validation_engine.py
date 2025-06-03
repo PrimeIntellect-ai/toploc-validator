@@ -83,8 +83,36 @@ class ValidationConfig:
 
 
 @dataclass
+class ValidationOutput:
+    """Container for validation results and synchronization."""
+
+    status: Optional[ValidationStatus] = None
+    message: Optional[str] = None
+    failing_stage: Optional[int] = None
+    event: Optional["Event"] = None
+
+    def set_result(
+        self,
+        status: ValidationStatus,
+        message: Optional[str] = None,
+        failing_stage: Optional[int] = None,
+    ) -> None:
+        """Set the validation result and signal completion."""
+        self.status = status
+        self.message = message
+        self.failing_stage = failing_stage
+        if self.event is not None:
+            self.event.set()
+
+    def get_result(self) -> Tuple[ValidationStatus, Optional[str], Optional[int]]:
+        """Get the validation result as a tuple."""
+        return self.status, self.message, self.failing_stage
+
+
+@dataclass
 class ValidationInput:
     entries: "list[InferenceEntry]"
+    intermediate_entries: "list[list[InferenceEntry]] | None" = None
     step: Optional[int] = None
 
 
@@ -92,9 +120,8 @@ def _validation_worker(
     model_name: str,
     tp: int,
     config: ValidationConfig,
-    input_queue: "Queue[Optional[InferenceEntry]]",
-    rid_to_output: Dict[str, Tuple[bool, Optional[str]]],
-    rid_to_event: "Dict[str, Event]",
+    input_queue: "Queue[Optional[ValidationInput]]",
+    rid_to_output: "Dict[str, ValidationOutput]",
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
     import vllm
@@ -109,16 +136,65 @@ def _validation_worker(
         saved_activations.append(input[1])
 
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
-    logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
-    current_step = 0
+
+    # Dynamic hook management
+    current_handles = []
+    current_intermediate_activations = []
+    num_hidden_layers = len(model.model.layers)
+
+    def setup_intermediate_hooks(num_stages: int) -> None:
+        """Setup intermediate hooks for the given number of stages."""
+        nonlocal current_handles, current_intermediate_activations
+
+        # Clean up existing hooks
+        cleanup_intermediate_hooks()
+
+        if num_stages <= 1:
+            return  # No intermediate stages needed
+
+        # Setup new hooks and activations storage
+        current_intermediate_activations = [[] for _ in range(num_stages - 1)]
+        assert num_hidden_layers % num_stages == 0, (
+            f"Number of hidden layers ({num_hidden_layers}) must be divisible by number of stages ({num_stages})"
+        )
+        hidden_layer_per_stage = num_hidden_layers // num_stages
+
+        for i in range(num_stages - 1):
+            _closed_reference = current_intermediate_activations[i]
+
+            def intermediate_hook(module, input):
+                _closed_reference.append(input[1].clone())
+
+            layer_idx = (i + 1) * hidden_layer_per_stage
+            handle = model.model.layers[layer_idx].register_forward_pre_hook(
+                intermediate_hook
+            )
+            current_handles.append(handle)
+            logger.info(f"Registered intermediate hook at layer: {layer_idx}")
+
+    def cleanup_intermediate_hooks() -> None:
+        """Remove all intermediate hooks and clear activation storage."""
+        nonlocal current_handles, current_intermediate_activations
+
+        for handle in current_handles:
+            handle.remove()
+        current_handles.clear()
+        current_intermediate_activations.clear()
 
     def complete_validation(
         entries: "list[InferenceEntry]",
         status: ValidationStatus,
         reason: Optional[str] = None,
+        failing_stage: Optional[int] = None,
     ):
-        rid_to_output[entries[0].rid] = (status, reason)
-        rid_to_event[entries[0].rid].set()
+        validation_output = rid_to_output[entries[0].rid]
+        validation_output.set_result(status, reason, failing_stage)
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        rid_to_output[entries[0].rid] = validation_output
+
+    logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
+    current_step = 0
 
     while True:
         try:
@@ -128,6 +204,16 @@ def _validation_worker(
 
             entries = val_input.entries
             step = val_input.step
+
+            # Setup intermediate hooks based on validation input
+            if val_input.intermediate_entries is not None:
+                num_stages = (
+                    len(val_input.intermediate_entries) + 1
+                )  # +1 for final stage
+                setup_intermediate_hooks(num_stages)
+            else:
+                # No intermediate entries, clean up any existing hooks
+                cleanup_intermediate_hooks()
 
             # Load model weights for the given step
             if step is not None and step != current_step:
@@ -151,7 +237,7 @@ def _validation_worker(
                 current_step = step
 
             failed = False
-            for entry in entries:
+            for i, entry in enumerate(entries):
                 # We need to -1 because the last token has no hidden state.
                 # We also need to + decode_batch_size - 1 to round up.
                 if (
@@ -182,6 +268,95 @@ def _validation_worker(
                 hidden_states = full_hidden_states[len(entry.prompt_ids) :]
                 saved_activations.clear()
 
+                # Collect all intermediate hidden states if needed
+                all_intermediate_hidden_states = []
+                if val_input.intermediate_entries is not None:
+                    for stage in range(len(val_input.intermediate_entries)):
+                        intermediate_hidden_states = torch.concat(
+                            current_intermediate_activations[stage], dim=0
+                        )
+                        current_intermediate_activations[stage].clear()
+                        intermediate_hidden_states = intermediate_hidden_states[
+                            len(entry.prompt_ids) :
+                        ]
+                        all_intermediate_hidden_states.append(
+                            intermediate_hidden_states
+                        )
+
+                # Helper function to validate a single stage
+                def validate_stage_results(
+                    results: "list[VerificationResult]", stage_name: str
+                ) -> Tuple[bool, Optional[str]]:
+                    # HACK: Temporary forgiveness
+                    if (
+                        env.TOPLOC_MIN_ALLOWED_FAILURES > 0
+                        or env.TOPLOC_RATIO_ALLOWED_FAILURES > 0
+                    ):
+                        filtered_results: "list[VerificationResult]" = []
+                        allowance = max(
+                            env.TOPLOC_MIN_ALLOWED_FAILURES,
+                            env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results),
+                        )
+                        bad_results: "list[VerificationResult]" = []
+                        for result in results:
+                            if result.exp_mismatches <= config.exp_mismatch_threshold:
+                                filtered_results.append(result)
+                            else:
+                                bad_results.append(result)
+                                allowance -= 1
+                        logger.debug(
+                            f"[{stage_name}] Filtered results: {len(filtered_results)}/{len(results)} ({len(filtered_results) / len(results):.2f})"
+                        )
+                        logger.debug(f"[{stage_name}] Bad results: {bad_results}")
+                        if allowance < 0:
+                            error_message = f"[{stage_name}] Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})\n"
+                            error_message += f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})"
+                            return False, error_message
+                        if any(
+                            result.mant_err_mean > config.mant_mean_threshold
+                            for result in bad_results
+                        ):
+                            return (
+                                False,
+                                f"[{stage_name}] Mantissa error mean above {config.mant_mean_threshold} for {bad_results}",
+                            )
+                        if any(
+                            result.mant_err_median > config.mant_median_threshold
+                            for result in bad_results
+                        ):
+                            return (
+                                False,
+                                f"[{stage_name}] Mantissa error median above {config.mant_median_threshold} for {bad_results}",
+                            )
+                        results = filtered_results
+
+                    # Check toploc proofs
+                    for result in results:
+                        if result.exp_mismatches > config.exp_mismatch_threshold:
+                            logger.info(f"[{stage_name}] Results: {results}")
+                            return (
+                                False,
+                                f"[{stage_name}] Exp mismatch above {config.exp_mismatch_threshold}",
+                            )
+                        if result.mant_err_mean > config.mant_mean_threshold:
+                            logger.info(f"[{stage_name}] Results: {results}")
+                            return (
+                                False,
+                                f"[{stage_name}] Mantissa error mean above {config.mant_mean_threshold}",
+                            )
+                        if result.mant_err_median > config.mant_median_threshold:
+                            logger.info(f"[{stage_name}] Results: {results}")
+                            return (
+                                False,
+                                f"[{stage_name}] Mantissa error median above {config.mant_median_threshold}",
+                            )
+
+                    logger.info(
+                        f"[{stage_name}] [Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
+                    )
+                    return True, None
+
+                # First validate the final stage
                 results = verify_proofs(
                     hidden_states,
                     entry.proofs,
@@ -190,95 +365,63 @@ def _validation_worker(
                     skip_prefill=True,
                 )
 
-                # HACK: Temporary forgiveness
-                if (
-                    env.TOPLOC_MIN_ALLOWED_FAILURES > 0
-                    or env.TOPLOC_RATIO_ALLOWED_FAILURES > 0
-                ):
-                    filtered_results: "list[VerificationResult]" = []
-                    allowance = max(
-                        env.TOPLOC_MIN_ALLOWED_FAILURES,
-                        env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results),
-                    )
-                    bad_results: "list[VerificationResult]" = []
-                    for result in results:
-                        if result.exp_mismatches <= config.exp_mismatch_threshold:
-                            filtered_results.append(result)
-                        else:
-                            bad_results.append(result)
-                            allowance -= 1
-                    logger.debug(
-                        f"Filtered results: {len(filtered_results)}/{len(results)} ({len(filtered_results) / len(results):.2f})"
-                    )
-                    logger.debug(f"Bad results: {bad_results}")
-                    if allowance < 0:
-                        error_message = f"Too many exp mismatches: {len(bad_results)}/{len(results)}({len(bad_results) / len(results):.2f})\n"
-                        error_message += f"Allowed failures: max({env.TOPLOC_MIN_ALLOWED_FAILURES}, {env.TOPLOC_RATIO_ALLOWED_FAILURES * len(results)})"
-                        complete_validation(
-                            entries, ValidationStatus.REJECTED, error_message
-                        )
-                        failed = True
-                        break
-                    if any(
-                        result.mant_err_mean > config.mant_mean_threshold
-                        for result in bad_results
-                    ):
-                        complete_validation(
-                            entries,
-                            ValidationStatus.REJECTED,
-                            f"Mantissa error mean above {config.mant_mean_threshold} for {bad_results}",
-                        )
-                        failed = True
-                        break
-                    if any(
-                        result.mant_err_median > config.mant_median_threshold
-                        for result in bad_results
-                    ):
-                        complete_validation(
-                            entries,
-                            ValidationStatus.REJECTED,
-                            f"Mantissa error median above {config.mant_median_threshold} for {bad_results}",
-                        )
-                        failed = True
-                        break
-                    results = filtered_results
+                final_passed, final_message = validate_stage_results(results, "Final")
 
-                # Check toploc proofs
-                for result in results:
-                    if result.exp_mismatches > config.exp_mismatch_threshold:
-                        logger.info(f"Results: {results}")
+                if val_input.intermediate_entries is None:
+                    # No intermediate entries, just return final result
+                    if not final_passed:
                         complete_validation(
-                            entries,
-                            ValidationStatus.REJECTED,
-                            f"Exp mismatch above {config.exp_mismatch_threshold}",
-                        )
-                        failed = True
-                        break
-                    if result.mant_err_mean > config.mant_mean_threshold:
-                        logger.info(f"Results: {results}")
-                        complete_validation(
-                            entries,
-                            ValidationStatus.REJECTED,
-                            f"Mantissa error mean above {config.mant_mean_threshold}",
-                        )
-                        failed = True
-                        break
-                    if result.mant_err_median > config.mant_median_threshold:
-                        logger.info(f"Results: {results}")
-                        complete_validation(
-                            entries,
-                            ValidationStatus.REJECTED,
-                            f"Mantissa error median above {config.mant_median_threshold}",
+                            entries, ValidationStatus.REJECTED, final_message
                         )
                         failed = True
                         break
                 else:
-                    logger.info(
-                        f"[Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
-                    )
-                # Check logits
-                # logits = model.lm_head(hidden_states)
-                # probs = torch.softmax(logits, dim=-1)  # noqa
+                    # We have intermediate entries - need to check them
+                    if final_passed:
+                        # Final stage passed, all good
+                        logger.info("Final stage passed, accepting all")
+                    else:
+                        # Final stage failed, check intermediate stages backwards
+                        failing_stage_index = len(
+                            val_input.intermediate_entries
+                        )  # Start with final stage
+
+                        # Check each intermediate stage from last to first
+                        for stage_idx in range(
+                            len(all_intermediate_hidden_states) - 1, -1, -1
+                        ):
+                            intermediate_results = verify_proofs(
+                                all_intermediate_hidden_states[stage_idx],
+                                val_input.intermediate_entries[stage_idx][i].proofs,
+                                decode_batching_size=config.decode_batch_size,
+                                topk=config.topk,
+                                skip_prefill=True,
+                            )
+
+                            stage_passed, stage_message = validate_stage_results(
+                                intermediate_results, f"Intermediate-{stage_idx}"
+                            )
+
+                            if not stage_passed:
+                                # This stage also fails, keep checking earlier stages
+                                failing_stage_index = stage_idx
+                                final_message = stage_message
+                            else:
+                                # This stage passes, so the failure is after this stage
+                                break
+
+                        logger.info(
+                            f"Validation failed at stage {failing_stage_index}: {final_message}"
+                        )
+                        complete_validation(
+                            entries,
+                            ValidationStatus.REJECTED,
+                            final_message,
+                            failing_stage_index,
+                        )
+                        failed = True
+                        break
+
                 if failed:
                     break
             if not failed:
@@ -309,9 +452,8 @@ class ValidationEngine:
             **kwargs: Additional arguments passed to AutoModelForCausalLM.from_pretrained()
         """
         self.manager = mp.Manager()
-        self.input_queue: "Queue[Optional[InferenceEntry]]" = mp.Queue()
-        self.rid_to_output: Dict[str, Tuple[bool, Optional[str]]] = self.manager.dict()
-        self.rid_to_event: "Dict[str, Event]" = self.manager.dict()
+        self.input_queue: "Queue[Optional[ValidationInput]]" = mp.Queue()
+        self.rid_to_output: "Dict[str, ValidationOutput]" = self.manager.dict()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.tp = tp
@@ -327,7 +469,6 @@ class ValidationEngine:
                 self.config,
                 self.input_queue,
                 self.rid_to_output,
-                self.rid_to_event,
             ),
         )
         self.worker.start()
@@ -347,17 +488,59 @@ class ValidationEngine:
         # Send entry to worker process
         # Note: We use the first entry's rid to coordinate the validation of all entries.
         # Probably better to refactor rid to an entries object but this works for now.
-        self.rid_to_event[entries[0].rid] = self.manager.Event()
+        validation_output = ValidationOutput(event=self.manager.Event())
+        self.rid_to_output[entries[0].rid] = validation_output
+
         start_time = time.time()
         await loop.run_in_executor(
-            None, self.input_queue.put, ValidationInput(entries, step)
+            None, self.input_queue.put, ValidationInput(entries, None, step)
         )
         # Get result from worker process
-        await loop.run_in_executor(None, self.rid_to_event[entries[0].rid].wait)
+        await loop.run_in_executor(None, validation_output.event.wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
-        result = self.rid_to_output[entries[0].rid]
-        del self.rid_to_event[entries[0].rid]
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        validation_output = self.rid_to_output[entries[0].rid]
+        result = validation_output.get_result()
         del self.rid_to_output[entries[0].rid]
+        # Return only status and message for backward compatibility
+        return result[0], result[1]
+
+    async def validate_grouped_entries(
+        self,
+        main_entries: "list[InferenceEntry]",
+        intermediate_entries: "list[list[InferenceEntry]]",
+        step: Optional[int] = None,
+    ) -> Tuple[ValidationStatus, Optional[str], Optional[int]]:
+        """Validate grouped entries and return which stage failed.
+
+        Returns:
+            Tuple of (validation_status, error_message, failing_stage_index)
+            failing_stage_index is None if accepted, or 0 to len(intermediate_entries) if rejected
+            where len(intermediate_entries) means the final stage failed.
+        """
+        if step is not None:
+            raise NotImplementedError("Step is not supported for grouped entries yet")
+
+        loop = asyncio.get_event_loop()
+        validation_output = ValidationOutput(event=self.manager.Event())
+        self.rid_to_output[main_entries[0].rid] = validation_output
+
+        start_time = time.time()
+        await loop.run_in_executor(
+            None,
+            self.input_queue.put,
+            ValidationInput(main_entries, intermediate_entries, step),
+        )
+        # Get result from worker process
+        await loop.run_in_executor(None, validation_output.event.wait)
+        logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
+
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        validation_output = self.rid_to_output[main_entries[0].rid]
+        result = validation_output.get_result()
+        del self.rid_to_output[main_entries[0].rid]
         return result
 
     def stop(self):

@@ -23,7 +23,7 @@ from toplocvalidator.parquet_stuff import load_parquet_other_checks
 from toplocvalidator.validation_server import ValidationStatus, ValidationState
 from toplocvalidator.batch_processing.validation_engine import ValidationEngine
 from toplocvalidator.file_retrieval.gcp import GcpBucket
-from toplocvalidator.file_processing import batch_from_file
+from toplocvalidator.file_processing import batch_from_file, InferenceEntry
 from toplocvalidator.validation.data_sampling import check_input_ids
 from toplocvalidator.datamodels import GroupValidationRequest
 from toplocvalidator.file_processing.work_counting import (
@@ -188,7 +188,7 @@ async def process_group_files(
     2. Check shas
     3. Check file schemas
     4. Extract InferenceEntries from files
-    5. Validate InferenceEntries
+    5. Validate InferenceEntries with backwards checking
     6. Cleanup temp resource
     7. Return ValidationState
     """
@@ -225,60 +225,100 @@ async def process_group_files(
                         failing_indices=[i],
                     )
 
-        # Get InferenceEntries
-        # TODO: Parallel multi
+        # Get InferenceEntries from final file
         try:
-            inference_entries = batch_from_file(
+            final_entries = batch_from_file(
                 env.TMP_DIR / filepaths[-1], sampling_rate=env.TOPLOC_SAMPLING_RATE
             )
         except Exception as e:
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=str(e),
+                failing_indices=[len(filepaths) - 1],
             )
 
-        sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
-        result, message = check_input_ids(
-            input_ids=[entry.prompt_ids for entry in inference_entries],
-            tokenizer_name=engine.model_name_or_path,
-            dataset_name=dataset_name,
-            group_id=file_data.group_id,
-            file_number=file_data.file_number,
-            sampling_batch_size=len(inference_entries) // sampling_n,
-            sampling_n=sampling_n,
+        # Load all intermediate entries
+        intermediate_entries_list: list[list["InferenceEntry"]] = []
+        for i, filepath in enumerate(filepaths[:-1]):
+            try:
+                intermediate_entries_list.append(
+                    batch_from_file(
+                        env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
+                    )
+                )
+            except Exception as e:
+                return ValidationState(
+                    status=ValidationStatus.CRASHED,
+                    reason=str(e),
+                    failing_indices=[i],
+                )
+
+        # Check data sampling on final file
+        if not env.SKIP_DATA_SAMPLING_CHECK:
+            sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
+            result, message = check_input_ids(
+                input_ids=[entry.prompt_ids for entry in final_entries],
+                tokenizer_name=engine.model_name_or_path,
+                dataset_name=dataset_name,
+                group_id=file_data.group_id,
+                file_number=file_data.file_number,
+                sampling_batch_size=len(final_entries) // sampling_n,
+                sampling_n=sampling_n,
+            )
+            if not result:
+                logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
+                return ValidationState(
+                    status=ValidationStatus.REJECTED,
+                    reason=message,
+                    failing_indices=[len(filepaths) - 1],
+                )
+
+        # Validate all stages in a single forward pass
+        validity, message, failing_stage_idx = await engine.validate_grouped_entries(
+            final_entries, intermediate_entries_list
         )
-        if not env.SKIP_DATA_SAMPLING_CHECK and not result:
-            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
-            return ValidationState(
-                status=ValidationStatus.REJECTED,
-                reason=message,
-                failing_indices=[file_data.group_size - 1],
-            )
 
-        validity, message = await engine.validate_entries(inference_entries, None)
         if validity == ValidationStatus.REJECTED:
-            logger.info(f"Rejecting file {filepaths[-1]} because of {message}")
+            # Map the failing stage index to the file index
+            # failing_stage_idx: 0 to len(intermediate_entries_list)-1 = intermediate stages
+            #                   len(intermediate_entries_list) = final stage
+            if failing_stage_idx is None or failing_stage_idx >= len(
+                intermediate_entries_list
+            ):
+                # Final stage failed
+                failing_file_index = len(filepaths) - 1
+                logger.info(
+                    f"Rejecting final file {filepaths[-1]} because of {message}"
+                )
+            else:
+                # Intermediate stage failed
+                failing_file_index = failing_stage_idx
+                logger.info(
+                    f"Rejecting due to intermediate file at index {failing_file_index}: "
+                    f"{filepaths[failing_file_index]} - {message}"
+                )
+
             return ValidationState(
                 status=ValidationStatus.REJECTED,
                 reason=message,
-                failing_indices=[file_data.group_size - 1],
+                failing_indices=[failing_file_index],
             )
         elif validity == ValidationStatus.CRASHED:
-            logger.error(f"Error validating file {filepaths[-1]}: {message}")
+            logger.error(f"Error validating files: {message}")
+            # For crashes, we don't know which specific file caused it
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=message,
-                failing_indices=[file_data.group_size - 1],
             )
         else:
-            logger.info(f"Accepting file {filepaths[-1]}")
+            logger.info("Accepting all files")
             flop_counts = [
                 get_inference_input_output_flops(
                     engine.model_name_or_path,
                     len(entry.prompt_ids),
                     len(entry.output_ids),
                 )
-                for entry in inference_entries
+                for entry in final_entries
             ]
             input_flops = sum(i[0] for i in flop_counts)
             output_flops = sum(i[1] for i in flop_counts)
@@ -289,7 +329,7 @@ async def process_group_files(
                 output_flops=output_flops,
             )
     except Exception as e:
-        logger.error(f"Error validating file {filepaths[-1]}: {e}")
+        logger.error(f"Error validating files: {e}")
         return ValidationState(
             status=ValidationStatus.CRASHED,
             reason=str(e),
