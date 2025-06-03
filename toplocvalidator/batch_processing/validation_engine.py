@@ -135,28 +135,51 @@ def _validation_worker(
     def logits_processor_hook(module, input):
         saved_activations.append(input[1])
 
-    STAGES = 2
-    num_hidden_layers = len(model.model.layers)
-    assert num_hidden_layers % STAGES == 0
-    hidden_layer_per_stage = num_hidden_layers // STAGES
-    handles = []
-    intermediate_saved_activations = [[] for _ in range(STAGES - 1)]
-    for i in range(STAGES - 1):
-        _closed_reference = intermediate_saved_activations[i]
-
-        def intermediate_hook(module, input):
-            _closed_reference.append(input[1].clone())
-
-        handles.append(
-            model.model.layers[
-                (i + 1) * hidden_layer_per_stage
-            ].register_forward_pre_hook(intermediate_hook)
-        )
-        print(f"Layer: {(i + 1) * hidden_layer_per_stage}")
-
     model.logits_processor.register_forward_pre_hook(logits_processor_hook)
-    logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
-    current_step = 0
+
+    # Dynamic hook management
+    current_handles = []
+    current_intermediate_activations = []
+    num_hidden_layers = len(model.model.layers)
+
+    def setup_intermediate_hooks(num_stages: int) -> None:
+        """Setup intermediate hooks for the given number of stages."""
+        nonlocal current_handles, current_intermediate_activations
+
+        # Clean up existing hooks
+        cleanup_intermediate_hooks()
+
+        if num_stages <= 1:
+            return  # No intermediate stages needed
+
+        # Setup new hooks and activations storage
+        current_intermediate_activations = [[] for _ in range(num_stages - 1)]
+        assert num_hidden_layers % num_stages == 0, (
+            f"Number of hidden layers ({num_hidden_layers}) must be divisible by number of stages ({num_stages})"
+        )
+        hidden_layer_per_stage = num_hidden_layers // num_stages
+
+        for i in range(num_stages - 1):
+            _closed_reference = current_intermediate_activations[i]
+
+            def intermediate_hook(module, input):
+                _closed_reference.append(input[1].clone())
+
+            layer_idx = (i + 1) * hidden_layer_per_stage
+            handle = model.model.layers[layer_idx].register_forward_pre_hook(
+                intermediate_hook
+            )
+            current_handles.append(handle)
+            logger.info(f"Registered intermediate hook at layer: {layer_idx}")
+
+    def cleanup_intermediate_hooks() -> None:
+        """Remove all intermediate hooks and clear activation storage."""
+        nonlocal current_handles, current_intermediate_activations
+
+        for handle in current_handles:
+            handle.remove()
+        current_handles.clear()
+        current_intermediate_activations.clear()
 
     def complete_validation(
         entries: "list[InferenceEntry]",
@@ -166,6 +189,12 @@ def _validation_worker(
     ):
         validation_output = rid_to_output[entries[0].rid]
         validation_output.set_result(status, reason, failing_stage)
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        rid_to_output[entries[0].rid] = validation_output
+
+    logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
+    current_step = 0
 
     while True:
         try:
@@ -175,6 +204,16 @@ def _validation_worker(
 
             entries = val_input.entries
             step = val_input.step
+
+            # Setup intermediate hooks based on validation input
+            if val_input.intermediate_entries is not None:
+                num_stages = (
+                    len(val_input.intermediate_entries) + 1
+                )  # +1 for final stage
+                setup_intermediate_hooks(num_stages)
+            else:
+                # No intermediate entries, clean up any existing hooks
+                cleanup_intermediate_hooks()
 
             # Load model weights for the given step
             if step is not None and step != current_step:
@@ -232,11 +271,11 @@ def _validation_worker(
                 # Collect all intermediate hidden states if needed
                 all_intermediate_hidden_states = []
                 if val_input.intermediate_entries is not None:
-                    for stage in range(STAGES - 1):
+                    for stage in range(len(val_input.intermediate_entries)):
                         intermediate_hidden_states = torch.concat(
-                            intermediate_saved_activations[stage], dim=0
+                            current_intermediate_activations[stage], dim=0
                         )
-                        intermediate_saved_activations[stage].clear()
+                        current_intermediate_activations[stage].clear()
                         intermediate_hidden_states = intermediate_hidden_states[
                             len(entry.prompt_ids) :
                         ]
@@ -495,6 +534,9 @@ class ValidationEngine:
         await loop.run_in_executor(None, validation_output.event.wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
 
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        validation_output = self.rid_to_output[main_entries[0].rid]
         result = validation_output.get_result()
         del self.rid_to_output[main_entries[0].rid]
         return result
