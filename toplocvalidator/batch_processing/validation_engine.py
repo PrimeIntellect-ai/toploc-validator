@@ -498,7 +498,9 @@ class ValidationEngine:
         # Get result from worker process
         await loop.run_in_executor(None, validation_output.event.wait)
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
-
+        # TODO: This is kind of a hack because of the way ManagerDict works.
+        # Maybe we can fix later but it works for now.
+        validation_output = self.rid_to_output[entries[0].rid]
         result = validation_output.get_result()
         del self.rid_to_output[entries[0].rid]
         # Return only status and message for backward compatibility

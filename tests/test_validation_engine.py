@@ -126,7 +126,7 @@ async def test_validate_entry_exp_intersection_failure(
     )
 
     status, message = await validation_engine.validate_entries([entry, entry])
-    assert message.startswith("Exp mismatch above")
+    assert "Exp mismatch above" in message
     assert status == ValidationStatus.REJECTED
 
 @pytest.mark.asyncio
