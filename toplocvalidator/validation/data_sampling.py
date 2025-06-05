@@ -57,17 +57,7 @@ def check_input_ids(
     )
 
     # TODO: How do we standardize with prime-rl?
-    length_prompt_additions = ["" for _ in range(len(batch))]
-    messages = [
-        [
-            {"role": "user", "content": item["prompt"] + length_prompt},
-            {"role": "assistant", "content": "<think>\n"},
-        ]
-        for item, length_prompt in zip(batch, length_prompt_additions)
-    ]
-    prompts = _get_tokenizer(tokenizer_name).apply_chat_template(
-        messages, tokenize=True, continue_final_message=True
-    )
+    prompts = format_prompts(batch["prompt"], _get_tokenizer(tokenizer_name))
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
             if input_ids[i * sampling_n + j] != prompts[i]:
@@ -80,3 +70,71 @@ def check_input_ids(
                 logger.info(_get_tokenizer(tokenizer_name).decode(prompts[i]))
                 return False, f"input_ids[{i * sampling_n + j}] != prompts[{i}]"
     return True, ""
+
+
+LEN_REWARDS_PROMPT_LOCATION = "system_prompt"
+LEN_REWARDS_REWARD_TYPE = "clip"
+
+
+def format_prompts(
+    prompts: list[str],
+    tokenizer,
+    target_lengths: list[int] | None = None,
+    enable_thinking: bool = True,
+) -> list[list[int]]:
+    """
+    Formats a batch of raw prompts. Relies on the default chat template of the
+    LLM's tokenizer to call `apply_chat_template`. We call with
+    `add_generation_prompt=True` to add the generation prompt to the beginning
+    of the prompt. We also call with `enable_thinking=True` to enable thinking
+    for models that support it. For example, for `Qwen/QwQ-32B` this will add an
+    unclosed `</think>` tag to the beginning of the system response.
+
+    Args:
+        prompts: A list of raw prompts.
+        target_lengths: A list of target lengths (will be [-1, -1, ...] if no length rewards are configured).
+        len_rewards_config: A configuration for length rewards. If `None`, no length rewards are configured.
+        tokenizer: Any HF tokenizer instance
+        enable_thinking: Whether to enable thinking for the model. Used by the `apply_chat_template` to prepend a thinking prompt (for some models)
+
+    Returns:
+        A list of formatted prompts.
+    """
+    # Apply length prompt additions
+    if target_lengths:
+        max_word = "maximally" if LEN_REWARDS_REWARD_TYPE == "clip" else ""
+        if (
+            LEN_REWARDS_PROMPT_LOCATION == "system_prompt"
+        ):  # Add length prompt to system prompt
+            messages = [
+                [
+                    {
+                        "role": "system",
+                        "content": f"Think for {max_word}{target_length} tokens before giving a response.",
+                    },
+                    {"role": "user", "content": prompt},
+                ]
+                for prompt, target_length in zip(prompts, target_lengths)
+            ]
+        else:  # Add length prompt to user prompt
+            messages = [
+                [
+                    {
+                        "role": "user",
+                        "content": prompt
+                        + f" Think for {max_word}{target_length} tokens before giving a response.",
+                    }
+                ]
+                for prompt, target_length in zip(prompts, target_lengths)
+            ]
+    else:
+        # No length prompt additions, just use the prompts as is
+        messages = [[{"role": "user", "content": prompt}] for prompt in prompts]
+
+    # Apply chat template
+    return tokenizer.apply_chat_template(
+        messages,
+        tokenize=True,
+        add_generation_prompt=True,
+        enable_thinking=enable_thinking,
+    )
