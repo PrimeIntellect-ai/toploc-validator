@@ -356,12 +356,12 @@ async def health_check():
     # Check if validation engine exists and model is loaded
     if validation_engine is None:
         raise HTTPException(
-            status_code=500, detail="Model is being loaded, please try again later"
+            status_code=425, detail="Model is being loaded, please try again later"
         )
 
     if not validation_engine.is_model_loaded():
         raise HTTPException(
-            status_code=500, detail="Model is being loaded, please try again later"
+            status_code=425, detail="Model is being loaded, please try again later"
         )
 
     return {"status": "healthy", "message": "Server is ready"}
