@@ -341,6 +341,32 @@ async def root(token: Annotated[str, Depends(verify_token)]):
     return "OK"
 
 
+@app.get("/health", tags=["Health Check"])
+async def health_check():
+    """
+    Health check endpoint that returns 200 when the validation engine model is loaded,
+    otherwise returns 500 with a message to try again later.
+    """
+    global validation_engine
+
+    # If we're in debug mode (no real validation), we're always ready
+    if hasattr(app.state, "debug_validation_time"):
+        return {"status": "healthy", "message": "Server is ready (debug mode)"}
+
+    # Check if validation engine exists and model is loaded
+    if validation_engine is None:
+        raise HTTPException(
+            status_code=500, detail="Model is being loaded, please try again later"
+        )
+
+    if not validation_engine.is_model_loaded():
+        raise HTTPException(
+            status_code=500, detail="Model is being loaded, please try again later"
+        )
+
+    return {"status": "healthy", "message": "Server is ready"}
+
+
 # Note: we still need filepath here because it might be in a directory
 @app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
 async def validate_grouped_files(
