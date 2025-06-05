@@ -154,3 +154,288 @@ async def test_validate_entry_mantissa_mean_failure(
     validation_engine: ValidationEngine,
 ) -> None:
     pass
+
+
+# Group validation tests
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_success(validation_engine: ValidationEngine) -> None:
+    """Test successful validation of grouped entries with intermediate stages."""
+    # Main entries (final stage)
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with correct proofs
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_5"),
+        ],
+    )
+    
+    # Intermediate entries (2 stages)
+    stage1_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with correct proofs  
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_5"),
+        ],
+    )
+    
+    stage2_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with correct proofs
+            ProofPoly.from_base64("PLACEHOLDER_STAGE2_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE2_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE2_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE2_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE2_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], [[stage1_entry], [stage2_entry]]
+    )
+    
+    assert status == ValidationStatus.ACCEPTED
+    assert message is None
+    assert failing_stage is None
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_final_stage_failure(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation where the final stage fails."""
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with failing proofs for final stage
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_1"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_2"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_3"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_4"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_5"),
+        ],
+    )
+    
+    # Intermediate stages should pass
+    stage1_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with passing proofs
+            ProofPoly.from_base64("PASSING_STAGE1_PROOF_1"),
+            ProofPoly.from_base64("PASSING_STAGE1_PROOF_2"),
+            ProofPoly.from_base64("PASSING_STAGE1_PROOF_3"),
+            ProofPoly.from_base64("PASSING_STAGE1_PROOF_4"),
+            ProofPoly.from_base64("PASSING_STAGE1_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], [[stage1_entry]]
+    )
+    
+    assert status == ValidationStatus.REJECTED
+    assert message is not None
+    assert "[Final]" in message  # Should indicate final stage failure
+    assert failing_stage == 1  # len(intermediate_entries) = 1, so final stage index
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_intermediate_stage_failure(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation where an intermediate stage fails."""
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with failing proofs for final stage  
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_1"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_2"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_3"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_4"),
+            ProofPoly.from_base64("FAILING_FINAL_PROOF_5"),
+        ],
+    )
+    
+    # First intermediate stage fails
+    failing_stage1_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with failing proofs for stage 1
+            ProofPoly.from_base64("FAILING_STAGE1_PROOF_1"),
+            ProofPoly.from_base64("FAILING_STAGE1_PROOF_2"),
+            ProofPoly.from_base64("FAILING_STAGE1_PROOF_3"),
+            ProofPoly.from_base64("FAILING_STAGE1_PROOF_4"),
+            ProofPoly.from_base64("FAILING_STAGE1_PROOF_5"),
+        ],
+    )
+    
+    # Second intermediate stage passes
+    passing_stage2_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with passing proofs for stage 2
+            ProofPoly.from_base64("PASSING_STAGE2_PROOF_1"),
+            ProofPoly.from_base64("PASSING_STAGE2_PROOF_2"),
+            ProofPoly.from_base64("PASSING_STAGE2_PROOF_3"),
+            ProofPoly.from_base64("PASSING_STAGE2_PROOF_4"),
+            ProofPoly.from_base64("PASSING_STAGE2_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], [[failing_stage1_entry], [passing_stage2_entry]]
+    )
+    
+    assert status == ValidationStatus.REJECTED
+    assert message is not None
+    assert "[Intermediate-0]" in message  # Should indicate first intermediate stage failure
+    assert failing_stage == 0  # First intermediate stage failed
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_empty_intermediate(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation with no intermediate entries (should behave like regular validation)."""
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with correct proofs
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], []
+    )
+    
+    assert status == ValidationStatus.ACCEPTED
+    assert message is None
+    assert failing_stage is None
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_length_mismatch(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation with length mismatch in main entries."""
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[  # Wrong number of proofs
+            ProofPoly.from_base64("WRONG_COUNT_PROOF_1"),
+        ],
+    )
+    
+    stage1_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], [[stage1_entry]]
+    )
+    
+    assert status == ValidationStatus.REJECTED
+    assert message == "Output length does not match number of proofs"
+    assert failing_stage is None  # Length mismatch doesn't have a specific failing stage
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_multiple_stages(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation with multiple intermediate stages."""
+    main_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            # TODO: Replace with correct proofs
+            ProofPoly.from_base64("PLACEHOLDER_FINAL_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_FINAL_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_FINAL_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_FINAL_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_FINAL_PROOF_5"),
+        ],
+    )
+    
+    # Create 3 intermediate stages
+    intermediate_entries = []
+    for stage_idx in range(3):
+        stage_entry = InferenceEntry(
+            prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+            output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+            proofs=[
+                # TODO: Replace with correct proofs for each stage
+                ProofPoly.from_base64(f"PLACEHOLDER_STAGE{stage_idx}_PROOF_1"),
+                ProofPoly.from_base64(f"PLACEHOLDER_STAGE{stage_idx}_PROOF_2"),
+                ProofPoly.from_base64(f"PLACEHOLDER_STAGE{stage_idx}_PROOF_3"),
+                ProofPoly.from_base64(f"PLACEHOLDER_STAGE{stage_idx}_PROOF_4"),
+                ProofPoly.from_base64(f"PLACEHOLDER_STAGE{stage_idx}_PROOF_5"),
+            ],
+        )
+        intermediate_entries.append([stage_entry])
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], intermediate_entries
+    )
+    
+    assert status == ValidationStatus.ACCEPTED
+    assert message is None
+    assert failing_stage is None
+
+
+@pytest.mark.asyncio
+async def test_validate_grouped_entries_crashed(validation_engine: ValidationEngine) -> None:
+    """Test grouped validation with invalid data that causes a crash."""
+    main_entry = InferenceEntry(
+        prompt_ids=["invalid", 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],  # Invalid token
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_PROOF_5"),
+        ],
+    )
+    
+    stage1_entry = InferenceEntry(
+        prompt_ids=[151646, 4340, 1558, 4128, 14468, 5440, 5421, 79969, 30],
+        output_ids=[21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 57176, 11, 1246, 1558, 4128, 14468, 5440, 5421, 279, 3644, 2562, 4573, 30, 21806, 448, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 382, 4416, 11, 279, 1378, 4755, 525, 82316, 13, 12260, 358, 2621, 2176, 438, 825, 476, 438, 1378, 1939, 785, 1196, 374, 10161, 369, 264, 10219, 315, 279, 3476, 315, 4128, 438, 264, 10535, 5392, 3941, 15459, 11, 714, 1083, 311, 10339, 279, 5421, 315, 14468, 389, 79969, 323, 279, 3644, 2562, 4573, 382, 4416, 11, 8365],
+        proofs=[
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_1"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_2"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_3"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_4"),
+            ProofPoly.from_base64("PLACEHOLDER_STAGE1_PROOF_5"),
+        ],
+    )
+    
+    status, message, failing_stage = await validation_engine.validate_grouped_entries(
+        [main_entry], [[stage1_entry]]
+    )
+    
+    assert status == ValidationStatus.CRASHED
+    assert message is not None
+    assert message.startswith("Validation error")
+    assert failing_stage is None  # Crashes don't have specific failing stages
