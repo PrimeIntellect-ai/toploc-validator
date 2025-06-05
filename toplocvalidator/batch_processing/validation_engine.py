@@ -122,6 +122,7 @@ def _validation_worker(
     config: ValidationConfig,
     input_queue: "Queue[Optional[ValidationInput]]",
     rid_to_output: "Dict[str, ValidationOutput]",
+    model_loaded_event: "Event",
 ) -> None:
     """Worker process that runs the model and handles validation requests."""
     import vllm
@@ -194,6 +195,8 @@ def _validation_worker(
         rid_to_output[entries[0].rid] = validation_output
 
     logger.info(f"Model loaded in {time.time() - start_time:.2f} seconds")
+    # Signal that model loading is complete
+    model_loaded_event.set()
     current_step = 0
 
     while True:
@@ -454,10 +457,15 @@ class ValidationEngine:
         self.manager = mp.Manager()
         self.input_queue: "Queue[Optional[ValidationInput]]" = mp.Queue()
         self.rid_to_output: "Dict[str, ValidationOutput]" = self.manager.dict()
+        self.model_loaded_event = self.manager.Event()
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.tp = tp
         self.start()
+
+    def is_model_loaded(self) -> bool:
+        """Check if the model has finished loading."""
+        return self.model_loaded_event.is_set()
 
     def start(self):
         # Start the worker process
@@ -469,6 +477,7 @@ class ValidationEngine:
                 self.config,
                 self.input_queue,
                 self.rid_to_output,
+                self.model_loaded_event,
             ),
         )
         self.worker.start()
