@@ -157,15 +157,18 @@ def _validation_worker(
         # Setup new hooks and activations storage
         current_intermediate_activations = [[] for _ in range(num_stages - 1)]
 
+        def make_intermediate_hook(activation_list):
+            """Factory function to create a hook with proper closure."""
+
+            def hook(module, input):
+                activation_list.append(input[1].clone())
+
+            return hook
+
         for i in range(num_stages - 1):
-            _closed_reference = current_intermediate_activations[i]
-
-            def intermediate_hook(module, input):
-                _closed_reference.append(input[1].clone())
-
             layer_idx = get_pp_indices(num_hidden_layers, i + 1, num_stages)[0]
             handle = model.model.layers[layer_idx].register_forward_pre_hook(
-                intermediate_hook
+                make_intermediate_hook(current_intermediate_activations[i])
             )
             current_handles.append(handle)
             logger.info(f"Registered intermediate hook at layer: {layer_idx}")
