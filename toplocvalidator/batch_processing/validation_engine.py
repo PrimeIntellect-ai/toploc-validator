@@ -1,4 +1,4 @@
-from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any
+from typing import Optional, Tuple, TYPE_CHECKING, Dict, Any, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
