@@ -157,10 +157,10 @@ def _validation_worker(
         # Setup new hooks and activations storage
         current_intermediate_activations = [[] for _ in range(num_stages - 1)]
 
-        def make_intermediate_hook(activation_list):
+        def make_intermediate_hook(activation_list: list[torch.Tensor]) -> Callable:
             """Factory function to create a hook with proper closure."""
 
-            def hook(module, input):
+            def hook(module: torch.nn.Module, input: Tuple[Any, torch.Tensor]) -> None:
                 activation_list.append(input[1].clone())
 
             return hook
