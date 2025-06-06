@@ -12,6 +12,7 @@ import time
 from vllm.model_executor.model_loader.loader import _process_weights_after_loading
 from toplocvalidator import env
 from toplocvalidator.validation_server import ValidationStatus
+from vllm.distributed.utils import get_pp_indices
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
@@ -155,10 +156,6 @@ def _validation_worker(
 
         # Setup new hooks and activations storage
         current_intermediate_activations = [[] for _ in range(num_stages - 1)]
-        assert num_hidden_layers % num_stages == 0, (
-            f"Number of hidden layers ({num_hidden_layers}) must be divisible by number of stages ({num_stages})"
-        )
-        hidden_layer_per_stage = num_hidden_layers // num_stages
 
         for i in range(num_stages - 1):
             _closed_reference = current_intermediate_activations[i]
@@ -166,7 +163,7 @@ def _validation_worker(
             def intermediate_hook(module, input):
                 _closed_reference.append(input[1].clone())
 
-            layer_idx = (i + 1) * hidden_layer_per_stage
+            layer_idx = get_pp_indices(num_hidden_layers, i + 1, num_stages)[0]
             handle = model.model.layers[layer_idx].register_forward_pre_hook(
                 intermediate_hook
             )
