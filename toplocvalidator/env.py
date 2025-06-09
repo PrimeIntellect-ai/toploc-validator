@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     USE_STEP_RELOAD: bool = False  # Feature flag
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
-    GCP_PULL_TIMEOUT: int = 60  # Timeout in seconds for GCP file pull operations
+    GCP_PULL_TIMEOUT: int = 0  # Timeout in seconds for GCP file pull operations
     SKIP_DATA_SAMPLING_CHECK: bool = False  # Feature flag
     # Filesha check
     SKIP_FILESHA_CHECK: bool = False  # Feature flag
@@ -42,7 +42,7 @@ _env = {
     "ASYNC_LEVEL": lambda: int(os.getenv("ASYNC_LEVEL", "1")),
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
-    "GCP_PULL_TIMEOUT": lambda: int(os.getenv("GCP_PULL_TIMEOUT", "60")),
+    "GCP_PULL_TIMEOUT": lambda: int(os.getenv("GCP_PULL_TIMEOUT", "0")),
     "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",")
     if os.getenv("SHARDCAST_SERVERS", "")
     else None,
