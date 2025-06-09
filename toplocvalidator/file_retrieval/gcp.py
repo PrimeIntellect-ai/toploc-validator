@@ -3,6 +3,7 @@ import os
 import base64
 import threading
 import logging
+import time
 from typing import Optional
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -166,21 +167,72 @@ class GcpBucket:
         """
         Asynchronously download a file from the GCP bucket to a local path.
 
+        Retries with exponential backoff if the file is not found, up to the
+        configured timeout (GCP_PULL_TIMEOUT).
+
         Args:
             blob_name: The name of the blob in the bucket to download
             destination_path: The local path where the file should be saved
 
         Returns:
-            Exception: If the download fails
+            None: If the download succeeds
+            Exception: If the download fails after timeout
         """
-        try:
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(
-                self.thread_pool, self.pull, blob_name, destination_path
-            )
-        except Exception as e:
-            logger.error(f"Error pulling {blob_name}: {e}")
-            return e
+        start_time = time.time()
+        timeout = env.GCP_PULL_TIMEOUT
+        loop = asyncio.get_running_loop()
+
+        # Start with 1 second delay, double each retry up to 30 seconds
+        delay = 1.0
+        max_delay = 10.0
+
+        last_exception = None
+        attempt = 0
+
+        while (time.time() - start_time) < timeout:
+            try:
+                await loop.run_in_executor(
+                    self.thread_pool, self.pull, blob_name, destination_path
+                )
+                # Success - file was downloaded
+                return None
+
+            except Exception as e:
+                logger.error(f"Error pulling {blob_name}: {e}")
+                last_exception = e
+                attempt += 1
+
+                # Calculate remaining time
+                elapsed = time.time() - start_time
+                remaining = timeout - elapsed
+
+                if remaining <= 0:
+                    break
+
+                # Wait for the shorter of: the delay or remaining time
+                wait_time = min(delay, remaining)
+
+                logger.debug(
+                    f"File {blob_name} not found (attempt {attempt}), "
+                    f"retrying in {wait_time:.1f}s (timeout in {remaining:.1f}s)"
+                )
+
+                await asyncio.sleep(wait_time)
+
+                # Exponential backoff with max delay
+                delay = min(delay * 2, max_delay)
+
+        # Timeout reached
+        logger.error(
+            f"Timeout after {timeout}s waiting for file {blob_name}. "
+            f"Made {attempt} attempts."
+        )
+
+        if last_exception:
+            return last_exception
+        else:
+            # This shouldn't happen, but just in case
+            return TimeoutError(f"Timeout waiting for file {blob_name}")
 
     def delete(self, blob_name: str) -> None:
         """
