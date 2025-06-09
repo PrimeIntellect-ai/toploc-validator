@@ -96,9 +96,10 @@ def format_prompts(
         len_rewards_config: A configuration for length rewards. If `None`, no length rewards are configured.
         tokenizer: Any HF tokenizer instance
         enable_thinking: Whether to enable thinking for the model. Used by the `apply_chat_template` to prepend a thinking prompt (for some models)
+        tokenize: Whether to tokenize the formatted prompts. If True, returns BatchEncoding; if False (default), returns list[str].
 
     Returns:
-        A list of formatted prompts.
+        A list of formatted prompts if tokenize=False, or a BatchEncoding if tokenize=True.
     """
     # Apply length prompt additions
     if target_lengths:
@@ -132,9 +133,11 @@ def format_prompts(
         messages = [[{"role": "user", "content": prompt}] for prompt in prompts]
 
     # Apply chat template
-    return tokenizer.apply_chat_template(
+    formatted_prompts = tokenizer.apply_chat_template(
         messages,
         tokenize=True,
         add_generation_prompt=True,
         enable_thinking=enable_thinking,
     )
+
+    return formatted_prompts
