@@ -125,6 +125,7 @@ def get_logits(driver_worker, chunk_states: torch.Tensor):
 
 
 GUMBEL_BATCH_SIZE = 2**16
+MAX_CHUNK_SIZE = 512
 
 
 def generate_neg_gumbel_noise(
@@ -142,6 +143,62 @@ def generate_neg_gumbel_noise(
                 end_j = min(j + GUMBEL_BATCH_SIZE, n[1])
                 ret[i, j:end_j].exponential_(generator=generator).log_()
     return ret
+
+
+def validate_toploc2(
+    llm: "vllm.LLM",
+    hidden_states: torch.Tensor,
+    entry: "InferenceEntry",
+    tp: int,
+):
+    num_tokens = hidden_states.shape[0]
+    seed = 3879433057
+    temperature = 0.6
+    g_cuda = torch.Generator(device="cuda").manual_seed(seed)
+
+    model_executor = llm.llm_engine.model_executor
+    model = llm.llm_engine.model_executor.driver_worker.model_runner.model
+    for chunk_start in range(0, num_tokens, MAX_CHUNK_SIZE):
+        chunk_end = min(chunk_start + MAX_CHUNK_SIZE, num_tokens)
+        chunk_hidden_states = hidden_states[chunk_start:chunk_end]
+
+        if tp > 1:
+            exec_results = model_executor._run_workers(
+                get_logits,
+                chunk_hidden_states,
+                async_run_tensor_parallel_workers_only=False,
+            )
+            chunk_logits = exec_results[0]
+        else:
+            chunk_logits: torch.Tensor = model.logits_processor._get_logits(
+                chunk_hidden_states, model.lm_head, None
+            )
+
+        chunk_logits /= temperature
+        # validator_logits = torch.gather(chunk_logits, 1, torch.tensor(entry.output_ids[chunk_start:chunk_end], device=chunk_logits.device).unsqueeze(-1)).squeeze(-1).tolist()
+        # top_logits = chunk_logits.max(dim=1).values
+        neg_gumbel_noise = generate_neg_gumbel_noise(
+            (chunk_logits.shape[0], chunk_logits.shape[-1]),
+            g_cuda,
+            chunk_logits.device,
+        )
+        variable = chunk_logits - neg_gumbel_noise
+
+        variable_top1 = variable.max(dim=1).values
+        variable_chosen = torch.gather(
+            variable,
+            1,
+            torch.tensor(
+                entry.output_ids[chunk_start:chunk_end],
+                device=chunk_logits.device,
+            ).unsqueeze(-1),
+        ).squeeze(-1)
+
+        lead = variable_top1 - variable_chosen
+        print(f"Lead: {lead}")
+        # Free memory for the next fwd
+        del chunk_logits
+        torch.cuda.empty_cache()
 
 
 def _validation_worker(
@@ -455,57 +512,7 @@ def _validation_worker(
                 # Check toploc2
                 if not env.SKIP_TOPLOC2_CHECK:
                     hidden_states = full_hidden_states[len(entry.prompt_ids) - 1 :]
-                    num_tokens = hidden_states.shape[0]
-                    MAX_CHUNK_SIZE = 512
-                    seed = 3626805307 + 100
-                    temperature = 0.6
-                    g_cuda = torch.Generator(device="cuda").manual_seed(seed)
-
-                    model_executor = llm.llm_engine.model_executor
-                    for chunk_start in range(0, num_tokens, MAX_CHUNK_SIZE):
-                        chunk_end = min(chunk_start + MAX_CHUNK_SIZE, num_tokens)
-                        chunk_hidden_states = hidden_states[chunk_start:chunk_end]
-
-                        if tp > 1:
-                            exec_results = model_executor._run_workers(
-                                get_logits,
-                                chunk_hidden_states,
-                                async_run_tensor_parallel_workers_only=False,
-                            )
-                            chunk_logits = exec_results[0]
-                        else:
-                            chunk_logits: torch.Tensor = (
-                                model.logits_processor._get_logits(
-                                    chunk_hidden_states, model.lm_head, None
-                                )
-                            )
-
-                        chunk_logits /= temperature
-                        # validator_logits = torch.gather(chunk_logits, 1, torch.tensor(entry.output_ids[chunk_start:chunk_end], device=chunk_logits.device).unsqueeze(-1)).squeeze(-1).tolist()
-                        # top_logits = chunk_logits.max(dim=1).values
-                        neg_gumbel_noise = generate_neg_gumbel_noise(
-                            (chunk_logits.shape[0], chunk_logits.shape[-1]),
-                            g_cuda,
-                            chunk_logits.device,
-                        )
-                        variable = chunk_logits - neg_gumbel_noise
-
-                        variable_top1 = variable.max(dim=1).values
-                        variable_chosen = torch.gather(
-                            variable,
-                            1,
-                            torch.tensor(
-                                entry.output_ids[chunk_start:chunk_end],
-                                device=chunk_logits.device,
-                            ).unsqueeze(-1),
-                        ).squeeze(-1)
-
-                        lead = variable_top1 - variable_chosen
-                        print(f"Lead: {lead}")
-                        # Free memory for the next fwd
-                        del chunk_logits
-                        torch.cuda.empty_cache()
-
+                    validate_toploc2(llm, hidden_states, entry, tp)
                 if failed:
                     break
             if not failed:
