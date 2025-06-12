@@ -23,7 +23,8 @@ def check_input_ids(
         str: Error message if the sampling is incorrect, empty string otherwise
     """
     df = pd.read_parquet(file_path)
-    input_ids = df["input_ids"].tolist()
+    tokenizer = get_tokenizer(tokenizer_name)
+    input_ids = [i.tolist() for i in df["input_tokens"]]
 
     if len(input_ids) != sampling_n * sampling_batch_size:
         return False, f"len(input_ids) != {sampling_n=} * {sampling_batch_size=}"
@@ -39,7 +40,7 @@ def check_input_ids(
 
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
-            if df["prompt"][i * sampling_n + j] == batch["prompt"][i]:
+            if df["prompt"][i * sampling_n + j] != batch["prompt"][i]:
                 logger.info("--- Input ---")
                 logger.info(df["prompt"][i * sampling_n + j])
                 logger.info("--- Validator ---")
@@ -50,8 +51,22 @@ def check_input_ids(
                 )
                 return False, f"prompt[{i * sampling_n + j}] != batch['prompt'][{i}]"
 
+    for output_tokens, completion in zip(df["output_tokens"], df["completion"]):
+        decoded_completion = tokenizer.decode(
+            output_tokens.tolist(), skip_special_tokens=True
+        )
+        # Sometimes weird tokens appear at the end of the completion
+        # Not sure what thats about but truncating here works for now
+        if decoded_completion[: len(completion)] != completion:
+            logger.info("--- Output ---")
+            logger.info(decoded_completion)
+            logger.info("--- Validator ---")
+            logger.info(completion)
+            logger.info("--- End ---")
+            return False, "tokenizer.decode(output_tokens.tolist()) != completion"
+
     # TODO: How do we standardize with prime-rl?
-    prompts = format_prompts(batch["prompt"], get_tokenizer(tokenizer_name))
+    prompts = format_prompts(batch["prompt"], tokenizer)
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
             if input_ids[i * sampling_n + j] != prompts[i]:
@@ -64,11 +79,9 @@ def check_input_ids(
                     f"Node address + file number: {node_address_int + file_number}, Indices: {indices}"
                 )
                 logger.info("--- Decoded Input ---")
-                logger.info(
-                    get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
-                )
+                logger.info(tokenizer.decode(input_ids[i * sampling_n + j]))
                 logger.info("--- Decoded Validator ---")
-                logger.info(get_tokenizer(tokenizer_name).decode(prompts[i]))
+                logger.info(tokenizer.decode(prompts[i]))
                 logger.info("--- End ---")
                 return False, f"input_ids[{i * sampling_n + j}] != prompts[{i}]"
     return True, ""
