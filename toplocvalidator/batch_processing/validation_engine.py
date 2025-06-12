@@ -117,6 +117,101 @@ class ValidationInput:
     step: Optional[int] = None
 
 
+def get_logits(driver_worker, chunk_states: torch.Tensor):
+    model = driver_worker.model_runner.model
+    chunk_states = chunk_states.to(model.lm_head.weight.device)
+    chunk_logits = model.logits_processor._get_logits(chunk_states, model.lm_head, None)
+    return chunk_logits
+
+
+GUMBEL_BATCH_SIZE = 2**16
+MAX_CHUNK_SIZE = 512
+TEMPERATURE = 0.6
+LEAD_THRESHOLD = 2.0
+
+
+def generate_neg_gumbel_noise(
+    n: int | tuple[int, int], generator: torch.Generator, device: torch.device
+):
+    if isinstance(n, int):
+        ret = torch.empty(n, device=device)
+        for i in range(0, n, GUMBEL_BATCH_SIZE):
+            end = min(i + GUMBEL_BATCH_SIZE, n)
+            ret[i:end].exponential_(generator=generator).log_()
+    else:
+        ret = torch.empty(n[0], n[1], device=device)
+        for i in range(0, n[0]):
+            for j in range(0, n[1], GUMBEL_BATCH_SIZE):
+                end_j = min(j + GUMBEL_BATCH_SIZE, n[1])
+                ret[i, j:end_j].exponential_(generator=generator).log_()
+    return ret
+
+
+def validate_toploc2(
+    llm: "vllm.LLM",
+    hidden_states: torch.Tensor,
+    entry: "InferenceEntry",
+    tp: int,
+) -> tuple[ValidationStatus, Optional[str]]:
+    num_tokens = hidden_states.shape[0]
+    # Use seed from entry if available, otherwise use default
+    if entry.seed is None:
+        raise ValueError("Seed is required for toploc2 validation")
+    seed = entry.seed
+    temperature = TEMPERATURE
+    g_cuda = torch.Generator(device="cuda").manual_seed(seed)
+
+    model_executor = llm.llm_engine.model_executor
+    model = llm.llm_engine.model_executor.driver_worker.model_runner.model
+    for chunk_start in range(0, num_tokens, MAX_CHUNK_SIZE):
+        chunk_end = min(chunk_start + MAX_CHUNK_SIZE, num_tokens)
+        chunk_hidden_states = hidden_states[chunk_start:chunk_end]
+
+        if tp > 1:
+            exec_results = model_executor._run_workers(
+                get_logits,
+                chunk_hidden_states,
+                async_run_tensor_parallel_workers_only=False,
+            )
+            chunk_logits = exec_results[0]
+        else:
+            chunk_logits: torch.Tensor = model.logits_processor._get_logits(
+                chunk_hidden_states, model.lm_head, None
+            )
+
+        chunk_logits /= temperature
+        
+        # top_logits = chunk_logits.max(dim=1).values
+        neg_gumbel_noise = generate_neg_gumbel_noise(
+            (chunk_logits.shape[0], chunk_logits.shape[-1]),
+            g_cuda,
+            chunk_logits.device,
+        )
+        variable = chunk_logits - neg_gumbel_noise
+
+        variable_top1 = variable.max(dim=1).values
+        variable_chosen = torch.gather(
+            variable,
+            1,
+            torch.tensor(
+                entry.output_ids[chunk_start:chunk_end],
+                device=chunk_logits.device,
+            ).unsqueeze(-1),
+        ).squeeze(-1)
+
+        lead = variable_top1 - variable_chosen
+
+        if lead.max() > LEAD_THRESHOLD:
+            logger.info(f"Lead above {LEAD_THRESHOLD}")
+            logger.info(f"Lead: {lead}")
+            return ValidationStatus.REJECTED, f"Lead above {LEAD_THRESHOLD}"
+        # Free memory for the next fwd
+        del chunk_logits
+        torch.cuda.empty_cache()
+
+    return ValidationStatus.ACCEPTED, None
+
+
 def _validation_worker(
     model_name: str,
     tp: int,
@@ -425,6 +520,14 @@ def _validation_worker(
                         failed = True
                         break
 
+                # Check toploc2
+                if not env.SKIP_TOPLOC2_CHECK:
+                    hidden_states = full_hidden_states[len(entry.prompt_ids) - 1 :]
+                    status, message = validate_toploc2(llm, hidden_states, entry, tp)
+                    if status != ValidationStatus.ACCEPTED:
+                        complete_validation(entries, status, message)
+                        failed = True
+                        break
                 if failed:
                     break
             if not failed:

@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass, field
 from toploc import ProofPoly
 import uuid
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 import pyarrow.dataset as ds
 import logging
 from pathlib import Path
@@ -22,6 +22,7 @@ class InferenceEntry:
     output_ids: list[int]
     proofs: list[ProofPoly]
     rid: str = field(default_factory=lambda: uuid.uuid4().hex)
+    seed: Optional[int] = None
 
 
 def batch_from_jsonl(
@@ -60,6 +61,7 @@ def batch_from_jsonl(
                         ProofPoly.from_base64(entry["proof"][i : i + PROOF_LENGTH])
                         for i in range(0, len(entry["proof"]), PROOF_LENGTH)
                     ],
+                    seed=entry.get("seed"),  # Handle optional seed field
                 )
             )
 
@@ -89,34 +91,64 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
         "proofs",
     ]
 
+    # Check if 'seed' column exists in the dataset
+    if "seed" in dataset.schema.names:
+        required_columns.append("seed")
+        has_seed = True
+    else:
+        has_seed = False
+
     # Read the data in batches
     scanner = dataset.scanner(columns=required_columns)
     results = []
 
     for batch in scanner.to_batches():
-        if not all(col in batch.column_names for col in required_columns):
+        if not all(
+            col in batch.column_names
+            for col in ["input_tokens", "output_tokens", "proofs"]
+        ):
             logger.warning(
                 f"Warning: Batch missing some required columns. Found: {batch.column_names}"
             )
             continue
 
         # Process each row in the batch
-        for in_token, out_token, proof in zip(
-            batch["input_tokens"],
-            batch["output_tokens"],
-            batch["proofs"],
-        ):
-            try:
-                results.append(
-                    {
-                        "input_ids": in_token.as_py(),
-                        "output_ids": out_token.as_py(),
-                        "proof": proof.as_py(),
-                    }
-                )
+        if has_seed:
+            for in_token, out_token, proof, seed in zip(
+                batch["input_tokens"],
+                batch["output_tokens"],
+                batch["proofs"],
+                batch["seed"],
+            ):
+                try:
+                    results.append(
+                        {
+                            "input_ids": in_token.as_py(),
+                            "output_ids": out_token.as_py(),
+                            "proof": proof.as_py(),
+                            "seed": seed.as_py(),
+                        }
+                    )
 
-            except Exception as e:
-                logger.warning(f"Error processing row: {e}")
+                except Exception as e:
+                    logger.warning(f"Error processing row: {e}")
+        else:
+            for in_token, out_token, proof in zip(
+                batch["input_tokens"],
+                batch["output_tokens"],
+                batch["proofs"],
+            ):
+                try:
+                    results.append(
+                        {
+                            "input_ids": in_token.as_py(),
+                            "output_ids": out_token.as_py(),
+                            "proof": proof.as_py(),
+                        }
+                    )
+
+                except Exception as e:
+                    logger.warning(f"Error processing row: {e}")
 
     return results
 
@@ -145,6 +177,9 @@ def batch_from_parquet(
                 ProofPoly.from_bytes(entry["proof"][i : i + BYTES_PER_PROOF])
                 for i in range(0, len(entry["proof"]), BYTES_PER_PROOF)
             ],
+            seed=entry.get(
+                "seed"
+            ),  # Use .get() to handle cases where seed might not exist
         )
         for entry in data
     ]
