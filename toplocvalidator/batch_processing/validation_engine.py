@@ -180,7 +180,7 @@ def validate_toploc2(
             )
 
         chunk_logits /= temperature
-        # validator_logits = torch.gather(chunk_logits, 1, torch.tensor(entry.output_ids[chunk_start:chunk_end], device=chunk_logits.device).unsqueeze(-1)).squeeze(-1).tolist()
+        
         # top_logits = chunk_logits.max(dim=1).values
         neg_gumbel_noise = generate_neg_gumbel_noise(
             (chunk_logits.shape[0], chunk_logits.shape[-1]),
