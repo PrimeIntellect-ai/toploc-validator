@@ -65,7 +65,7 @@ def check_input_ids(
                 logger.info("--- Validator ---")
                 logger.info(prompts[i])
                 logger.info("--- End ---")
-                logger.info(node_address_int + file_number, indices)
+                logger.info(f"Node address + file number: {node_address_int + file_number}, Indices: {indices}")
                 logger.info("--- Decoded Input ---")
                 logger.info(
                     _get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
