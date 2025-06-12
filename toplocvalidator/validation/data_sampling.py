@@ -1,35 +1,14 @@
-from typing import TYPE_CHECKING
-from datasets import load_dataset
+import pandas as pd
 import numpy as np
-from transformers import AutoTokenizer
 import logging
 
-if TYPE_CHECKING:
-    from datasets import Dataset
-    from transformers import PreTrainedTokenizer
-
-_tokenizers: dict[str, "PreTrainedTokenizer"] = {}
-_datasets: dict[str, "Dataset"] = {}
+from toplocvalidator.validation.utils import get_dataset, get_tokenizer
 
 logger = logging.getLogger(__name__)
 
 
-def _get_dataset(dataset_name: str):
-    """Cache the dataset"""
-    if dataset_name not in _datasets:
-        _datasets[dataset_name] = load_dataset(dataset_name, split="train")
-    return _datasets[dataset_name]
-
-
-def _get_tokenizer(tokenizer_name: str):
-    """Cache the tokenizer"""
-    if tokenizer_name not in _tokenizers:
-        _tokenizers[tokenizer_name] = AutoTokenizer.from_pretrained(tokenizer_name)
-    return _tokenizers[tokenizer_name]
-
-
 def check_input_ids(
-    input_ids: list[list[int]],
+    file_path: str,
     tokenizer_name: str,
     dataset_name: str,
     group_id: str,
@@ -43,6 +22,9 @@ def check_input_ids(
         bool: True if the sampling is correct, False otherwise
         str: Error message if the sampling is incorrect, empty string otherwise
     """
+    df = pd.read_parquet(file_path)
+    input_ids = df["input_ids"].tolist()
+
     if len(input_ids) != sampling_n * sampling_batch_size:
         return False, f"len(input_ids) != {sampling_n=} * {sampling_batch_size=}"
 
@@ -51,12 +33,25 @@ def check_input_ids(
     generator = np.random.default_rng(node_address_int + file_number)
 
     # Get batch
-    ori_dataset = _get_dataset(dataset_name)
+    ori_dataset = get_dataset(dataset_name)
     indices = generator.integers(0, len(ori_dataset), sampling_batch_size)
     batch = ori_dataset.select(indices)
 
+    for i in range(sampling_batch_size):
+        for j in range(sampling_n):
+            if df["prompt"][i * sampling_n + j] == batch["prompt"][i]:
+                logger.info("--- Input ---")
+                logger.info(df["prompt"][i * sampling_n + j])
+                logger.info("--- Validator ---")
+                logger.info(batch["prompt"][i])
+                logger.info("--- End ---")
+                logger.info(
+                    f"Node address + file number: {node_address_int + file_number}, Indices: {indices}"
+                )
+                return False, f"prompt[{i * sampling_n + j}] != batch['prompt'][{i}]"
+
     # TODO: How do we standardize with prime-rl?
-    prompts = format_prompts(batch["prompt"], _get_tokenizer(tokenizer_name))
+    prompts = format_prompts(batch["prompt"], get_tokenizer(tokenizer_name))
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
             if input_ids[i * sampling_n + j] != prompts[i]:
@@ -65,13 +60,15 @@ def check_input_ids(
                 logger.info("--- Validator ---")
                 logger.info(prompts[i])
                 logger.info("--- End ---")
-                logger.info(f"Node address + file number: {node_address_int + file_number}, Indices: {indices}")
+                logger.info(
+                    f"Node address + file number: {node_address_int + file_number}, Indices: {indices}"
+                )
                 logger.info("--- Decoded Input ---")
                 logger.info(
-                    _get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
+                    get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
                 )
                 logger.info("--- Decoded Validator ---")
-                logger.info(_get_tokenizer(tokenizer_name).decode(prompts[i]))
+                logger.info(get_tokenizer(tokenizer_name).decode(prompts[i]))
                 logger.info("--- End ---")
                 return False, f"input_ids[{i * sampling_n + j}] != prompts[{i}]"
     return True, ""
