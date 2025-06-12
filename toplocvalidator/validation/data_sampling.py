@@ -52,22 +52,27 @@ def check_input_ids(
 
     # Get batch
     ori_dataset = _get_dataset(dataset_name)
-    batch = ori_dataset.select(
-        generator.integers(0, len(ori_dataset), sampling_batch_size)
-    )
+    indices = generator.integers(0, len(ori_dataset), sampling_batch_size)
+    batch = ori_dataset.select(indices)
 
     # TODO: How do we standardize with prime-rl?
     prompts = format_prompts(batch["prompt"], _get_tokenizer(tokenizer_name))
     for i in range(sampling_batch_size):
         for j in range(sampling_n):
             if input_ids[i * sampling_n + j] != prompts[i]:
+                logger.info("--- Input ---")
                 logger.info(input_ids[i * sampling_n + j])
+                logger.info("--- Validator ---")
                 logger.info(prompts[i])
-
+                logger.info("--- End ---")
+                logger.info(f"Node address + file number: {node_address_int + file_number}, Indices: {indices}")
+                logger.info("--- Decoded Input ---")
                 logger.info(
                     _get_tokenizer(tokenizer_name).decode(input_ids[i * sampling_n + j])
                 )
+                logger.info("--- Decoded Validator ---")
                 logger.info(_get_tokenizer(tokenizer_name).decode(prompts[i]))
+                logger.info("--- End ---")
                 return False, f"input_ids[{i * sampling_n + j}] != prompts[{i}]"
     return True, ""
 
