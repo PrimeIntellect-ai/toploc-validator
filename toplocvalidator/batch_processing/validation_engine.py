@@ -126,6 +126,8 @@ def get_logits(driver_worker, chunk_states: torch.Tensor):
 
 GUMBEL_BATCH_SIZE = 2**16
 MAX_CHUNK_SIZE = 512
+TEMPERATURE = 0.6
+LEAD_THRESHOLD = 2.0
 
 
 def generate_neg_gumbel_noise(
@@ -150,9 +152,12 @@ def validate_toploc2(
     hidden_states: torch.Tensor,
     entry: "InferenceEntry",
     tp: int,
-):
+) -> tuple[ValidationStatus, Optional[str]]:
     num_tokens = hidden_states.shape[0]
-    seed = 3879433057
+    # Use seed from entry if available, otherwise use default
+    if entry.seed is None:
+        raise ValueError("Seed is required for toploc2 validation")
+    seed = entry.seed
     temperature = 0.6
     g_cuda = torch.Generator(device="cuda").manual_seed(seed)
 
@@ -195,10 +200,16 @@ def validate_toploc2(
         ).squeeze(-1)
 
         lead = variable_top1 - variable_chosen
-        print(f"Lead: {lead}")
+
+        if lead.max() > LEAD_THRESHOLD:
+            logger.info(f"Lead above {LEAD_THRESHOLD}")
+            logger.info(f"Lead: {lead}")
+            return ValidationStatus.REJECTED, f"Lead above {LEAD_THRESHOLD}"
         # Free memory for the next fwd
         del chunk_logits
         torch.cuda.empty_cache()
+
+    return ValidationStatus.ACCEPTED, None
 
 
 def _validation_worker(
@@ -512,7 +523,11 @@ def _validation_worker(
                 # Check toploc2
                 if not env.SKIP_TOPLOC2_CHECK:
                     hidden_states = full_hidden_states[len(entry.prompt_ids) - 1 :]
-                    validate_toploc2(llm, hidden_states, entry, tp)
+                    status, message = validate_toploc2(llm, hidden_states, entry, tp)
+                    if status != ValidationStatus.ACCEPTED:
+                        complete_validation(entries, status, message)
+                        failed = True
+                        break
                 if failed:
                     break
             if not failed:
