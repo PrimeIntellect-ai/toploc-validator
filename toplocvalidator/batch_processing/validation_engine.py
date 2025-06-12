@@ -158,7 +158,7 @@ def validate_toploc2(
     if entry.seed is None:
         raise ValueError("Seed is required for toploc2 validation")
     seed = entry.seed
-    temperature = 0.6
+    temperature = TEMPERATURE
     g_cuda = torch.Generator(device="cuda").manual_seed(seed)
 
     model_executor = llm.llm_engine.model_executor
