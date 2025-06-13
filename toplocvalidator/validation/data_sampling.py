@@ -26,6 +26,23 @@ def check_input_ids(
     tokenizer = get_tokenizer(tokenizer_name)
     input_ids = [i.tolist() for i in df["input_tokens"]]
 
+    if (
+        df["input_tokens"].apply(max).max() >= len(tokenizer.vocab)
+        or df["input_tokens"].apply(min).min() < 0
+    ):
+        return (
+            False,
+            f"Input Token ID out of vocabulary range [0, {len(tokenizer.vocab) - 1}]",
+        )
+    if (
+        df["output_tokens"].apply(max).max() >= len(tokenizer.vocab)
+        or df["output_tokens"].apply(min).min() < 0
+    ):
+        return (
+            False,
+            f"Output Token ID out of vocabulary range [0, {len(tokenizer.vocab) - 1}]",
+        )
+
     if len(input_ids) != sampling_n * sampling_batch_size:
         return False, f"len(input_ids) != {sampling_n=} * {sampling_batch_size=}"
 
