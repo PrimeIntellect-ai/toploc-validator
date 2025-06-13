@@ -257,7 +257,7 @@ async def process_group_files(
         if not env.SKIP_DATA_SAMPLING_CHECK:
             sampling_n, dataset_name = _get_sampling_n_and_dataset_name(filepaths[-1])
             result, message = check_input_ids(
-                input_ids=[entry.prompt_ids for entry in final_entries],
+                file_path=env.TMP_DIR / filepaths[-1],
                 tokenizer_name=engine.model_name_or_path,
                 dataset_name=dataset_name,
                 group_id=file_data.group_id,
