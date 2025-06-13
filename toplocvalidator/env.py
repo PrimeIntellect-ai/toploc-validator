@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     TOPLOCVALIDATOR_AUTH_TOKEN: str = ""
     GCP_CREDENTIALS: str = ""
     GCP_PULL_TIMEOUT: int = 5  # Timeout in seconds for GCP file pull operations
+    VALIDATION_TIMEOUT: int = 300  # Timeout in seconds for validation processing
     SKIP_DATA_SAMPLING_CHECK: bool = False  # Feature flag
     SKIP_TOPLOC2_CHECK: bool = True  # Feature flag
     # Filesha check
@@ -44,6 +45,7 @@ _env = {
     "TOPLOCVALIDATOR_AUTH_TOKEN": lambda: os.getenv("TOPLOCVALIDATOR_AUTH_TOKEN", ""),
     "GCP_CREDENTIALS": lambda: os.getenv("GCP_CREDENTIALS", ""),
     "GCP_PULL_TIMEOUT": lambda: int(os.getenv("GCP_PULL_TIMEOUT", "5")),
+    "VALIDATION_TIMEOUT": lambda: int(os.getenv("VALIDATION_TIMEOUT", "300")),
     "SHARDCAST_SERVERS": lambda: os.getenv("SHARDCAST_SERVERS", "").split(",")
     if os.getenv("SHARDCAST_SERVERS", "")
     else None,
