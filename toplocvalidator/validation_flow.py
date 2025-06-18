@@ -14,6 +14,8 @@ import logging
 from pathlib import Path
 import asyncio
 from google.api_core.exceptions import GoogleAPICallError
+import random
+import math
 
 from toploc.utils import sha256sum
 from toplocvalidator import env
@@ -208,9 +210,24 @@ async def process_group_files(
 
         # Get InferenceEntries from final file
         try:
-            final_entries = batch_from_file(
-                env.TMP_DIR / filepaths[-1], sampling_rate=env.TOPLOC_SAMPLING_RATE
+            # Load ALL entries for accurate work counting (no sampling)
+            all_final_entries = batch_from_file(
+                env.TMP_DIR / filepaths[-1], sampling_rate=1.0
             )
+
+            # Determine which indices to sample (same indices for all files)
+            if env.TOPLOC_SAMPLING_RATE < 1.0:
+                num_entries = len(all_final_entries)
+                num_to_sample = int(math.ceil(num_entries * env.TOPLOC_SAMPLING_RATE))
+                # Generate random indices to sample
+                sampled_indices = sorted(
+                    random.sample(range(num_entries), num_to_sample)
+                )
+                # Create sampled subset using the indices
+                final_entries = [all_final_entries[i] for i in sampled_indices]
+            else:
+                sampled_indices = None
+                final_entries = all_final_entries
         except Exception as e:
             return ValidationState(
                 status=ValidationStatus.CRASHED,
@@ -222,11 +239,27 @@ async def process_group_files(
         intermediate_entries_list: list[list["InferenceEntry"]] = []
         for i, filepath in enumerate(filepaths[:-1]):
             try:
-                intermediate_entries_list.append(
-                    batch_from_file(
-                        env.TMP_DIR / filepath, sampling_rate=env.TOPLOC_SAMPLING_RATE
-                    )
+                # Load ALL entries for accurate representation (no sampling)
+                all_intermediate_entries = batch_from_file(
+                    env.TMP_DIR / filepath, sampling_rate=1.0
                 )
+
+                # Apply the same sampling indices as the final entries
+                if sampled_indices is not None:
+                    # Ensure we have enough entries
+                    if len(all_intermediate_entries) != len(all_final_entries):
+                        return ValidationState(
+                            status=ValidationStatus.CRASHED,
+                            reason=f"Intermediate file {filepath} has {len(all_intermediate_entries)} entries, "
+                            f"but final file has {len(all_final_entries)} entries",
+                            failing_indices=[i],
+                        )
+                    sampled_intermediate_entries = [
+                        all_intermediate_entries[idx] for idx in sampled_indices
+                    ]
+                    intermediate_entries_list.append(sampled_intermediate_entries)
+                else:
+                    intermediate_entries_list.append(all_intermediate_entries)
             except Exception as e:
                 return ValidationState(
                     status=ValidationStatus.CRASHED,
@@ -243,7 +276,7 @@ async def process_group_files(
                 dataset_name=dataset_name,
                 group_id=file_data.group_id,
                 file_number=file_data.file_number,
-                sampling_batch_size=len(final_entries) // sampling_n,
+                sampling_batch_size=len(all_final_entries) // sampling_n,
                 sampling_n=sampling_n,
             )
             if not result:
@@ -293,13 +326,14 @@ async def process_group_files(
             )
         else:
             logger.info("Accepting all files")
+            # Calculate flop counts based on ALL entries for accurate work counting
             flop_counts = [
                 get_inference_input_output_flops(
                     engine.model_name_or_path,
                     len(entry.prompt_ids),
                     len(entry.output_ids),
                 )
-                for entry in final_entries
+                for entry in all_final_entries
             ]
             input_flops = sum(i[0] for i in flop_counts)
             output_flops = sum(i[1] for i in flop_counts)

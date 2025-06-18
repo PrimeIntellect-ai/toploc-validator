@@ -126,7 +126,7 @@ def get_logits(driver_worker, chunk_states: torch.Tensor):
 
 GUMBEL_BATCH_SIZE = 2**16
 MAX_CHUNK_SIZE = 512
-TEMPERATURE = 0.6
+TEMPERATURE = 1.0
 LEAD_THRESHOLD = 2.0
 
 
@@ -180,7 +180,7 @@ def validate_toploc2(
             )
 
         chunk_logits /= temperature
-        
+
         # top_logits = chunk_logits.max(dim=1).values
         neg_gumbel_noise = generate_neg_gumbel_noise(
             (chunk_logits.shape[0], chunk_logits.shape[-1]),
