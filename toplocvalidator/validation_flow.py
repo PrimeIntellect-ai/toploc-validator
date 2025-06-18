@@ -276,7 +276,7 @@ async def process_group_files(
                 dataset_name=dataset_name,
                 group_id=file_data.group_id,
                 file_number=file_data.file_number,
-                sampling_batch_size=len(final_entries) // sampling_n,
+                sampling_batch_size=len(all_final_entries) // sampling_n,
                 sampling_n=sampling_n,
             )
             if not result:
