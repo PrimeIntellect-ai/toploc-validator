@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     GCP_PULL_TIMEOUT: int = 5  # Timeout in seconds for GCP file pull operations
     SKIP_DATA_SAMPLING_CHECK: bool = False  # Feature flag
     SKIP_TOPLOC2_CHECK: bool = True  # Feature flag
+    SKIP_PARQUET_SCHEMA_CHECK: bool = False  # Feature flag
     # Filesha check
     SKIP_FILESHA_CHECK: bool = False  # Feature flag
     # Async check
@@ -76,6 +77,10 @@ _env = {
     ).lower()
     in ["true", "1", "yes", "y"],
     "SKIP_TOPLOC2_CHECK": lambda: os.getenv("SKIP_TOPLOC2_CHECK", "true").lower()
+    in ["true", "1", "yes", "y"],
+    "SKIP_PARQUET_SCHEMA_CHECK": lambda: os.getenv(
+        "SKIP_PARQUET_SCHEMA_CHECK", "false"
+    ).lower()
     in ["true", "1", "yes", "y"],
 }
 

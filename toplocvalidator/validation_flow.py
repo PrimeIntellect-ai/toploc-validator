@@ -12,8 +12,6 @@
 import os
 import logging
 from pathlib import Path
-import pyarrow.parquet as pq
-import pyarrow as pa
 import asyncio
 from google.api_core.exceptions import GoogleAPICallError
 
@@ -29,24 +27,9 @@ from toplocvalidator.datamodels import GroupValidationRequest
 from toplocvalidator.file_processing.work_counting import (
     get_inference_input_output_flops,
 )
+from toplocvalidator.validation.parquet import validate_schema_pa_file
 
 logger = logging.getLogger(__name__)
-
-pa_schema = pa.schema(
-    [
-        ("input_tokens", pa.list_(pa.int32())),
-        ("output_tokens", pa.list_(pa.int32())),
-        ("input_logprobs", pa.list_(pa.float32())),
-        ("output_logprobs", pa.list_(pa.float32())),
-        ("advantages", pa.float32()),
-        ("rewards", pa.float32()),
-        ("task_rewards", pa.float32()),
-        ("length_penalties", pa.float32()),
-        ("proofs", pa.binary()),
-        ("step", pa.int32()),
-        ("target_lengths", pa.int32()),
-    ]
-)
 
 
 # TODO: Maybe move this to the file_retrieval.gcp.py file
@@ -106,16 +89,6 @@ async def process_file(
 
         # Check parquet schema
         if filepath.endswith(".parquet"):
-
-            def validate_schema_pa_file(file: Path):
-                """Check if the schema of the parquet file is the same as the schema of the pa_schema"""
-                try:
-                    parquet_schema = pq.read_schema(file)
-                    return parquet_schema.equals(pa_schema)
-                except Exception as e:
-                    logger.error(f"Error reading schema for file {file}: {e}")
-                    return False
-
             if not validate_schema_pa_file(env.TMP_DIR / filepath):
                 return ValidationState(
                     status=ValidationStatus.REJECTED,
@@ -223,6 +196,14 @@ async def process_group_files(
                         status=ValidationStatus.REJECTED,
                         reason=f"File {filepath} has incorrect file sha ({sha} given)",
                         failing_indices=[i],
+                    )
+
+        if not env.SKIP_PARQUET_SCHEMA_CHECK:
+            for filepath in filepaths:
+                if not validate_schema_pa_file(env.TMP_DIR / filepath):
+                    return ValidationState(
+                        status=ValidationStatus.REJECTED,
+                        reason=f"File {filepath} has incorrect parquet schema",
                     )
 
         # Get InferenceEntries from final file
