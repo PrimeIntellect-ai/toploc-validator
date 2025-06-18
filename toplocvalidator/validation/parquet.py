@@ -32,8 +32,11 @@ def validate_schema_pa_file(file: Path):
     """Check if the schema of the parquet file is the same as the schema of the pa_schema"""
     try:
         parquet_schema = pq.read_schema(file)
-        print(f"Parquet schema: {parquet_schema}")
-        return parquet_schema.equals(pa_schema)
+        result = parquet_schema.equals(pa_schema)
+        if not result:
+            logger.error(f"Parquet schema: {parquet_schema}")
+            logger.error(f"PA schema: {pa_schema}")
+        return result
     except Exception as e:
         logger.error(f"Error reading schema for file {file}: {e}")
         return False
