@@ -34,6 +34,7 @@ class InferenceEntry:
     proofs: list[ProofPoly]
     rid: str = field(default_factory=lambda: uuid.uuid4().hex)
     seed: Optional[int] = None
+    temperature: Optional[float] = None
 
 
 def batch_from_jsonl(
@@ -73,6 +74,9 @@ def batch_from_jsonl(
                         for i in range(0, len(entry["proof"]), PROOF_LENGTH)
                     ],
                     seed=entry.get("seed"),  # Handle optional seed field
+                    temperature=entry.get(
+                        "temperature"
+                    ),  # Handle optional temperature field
                 )
             )
 
@@ -105,6 +109,7 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
     # Check if 'seed' column exists in the dataset
     if "seed" in dataset.schema.names:
         required_columns.append("seed")
+        required_columns.append("temperature")
         has_seed = True
     else:
         has_seed = False
@@ -125,11 +130,12 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
 
         # Process each row in the batch
         if has_seed:
-            for in_token, out_token, proof, seed in zip(
+            for in_token, out_token, proof, seed, temperature in zip(
                 batch["input_tokens"],
                 batch["output_tokens"],
                 batch["proofs"],
                 batch["seed"],
+                batch["temperature"],
             ):
                 try:
                     results.append(
@@ -138,6 +144,7 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
                             "output_ids": out_token.as_py(),
                             "proof": proof.as_py(),
                             "seed": seed.as_py(),
+                            "temperature": temperature.as_py(),
                         }
                     )
 
@@ -191,6 +198,7 @@ def batch_from_parquet(
             seed=entry.get(
                 "seed"
             ),  # Use .get() to handle cases where seed might not exist
+            temperature=entry.get("temperature"),  # Handle optional temperature field
         )
         for entry in data
     ]

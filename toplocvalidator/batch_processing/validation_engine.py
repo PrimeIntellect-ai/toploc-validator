@@ -126,7 +126,6 @@ def get_logits(driver_worker, chunk_states: torch.Tensor):
 
 GUMBEL_BATCH_SIZE = 2**16
 MAX_CHUNK_SIZE = 512
-TEMPERATURE = 1.0
 LEAD_THRESHOLD = 2.0
 
 
@@ -157,8 +156,10 @@ def validate_toploc2(
     # Use seed from entry if available, otherwise use default
     if entry.seed is None:
         raise ValueError("Seed is required for toploc2 validation")
+    if entry.temperature is None:
+        raise ValueError("Temperature is required for toploc2 validation")
     seed = entry.seed
-    temperature = TEMPERATURE
+    temperature = entry.temperature
     g_cuda = torch.Generator(device="cuda").manual_seed(seed)
 
     model_executor = llm.llm_engine.model_executor
