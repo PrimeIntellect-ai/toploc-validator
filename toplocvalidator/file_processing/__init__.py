@@ -17,6 +17,8 @@ BYTES_PER_PROOF = len(ProofPoly.null(TOPK).to_bytes())
 
 
 def set_topk(topk: int):
+    if topk <= 0:
+        raise ValueError(f"Invalid value for topk: {topk}. Must be a positive integer.")
     global TOPK
     TOPK = topk
     global PROOF_LENGTH
