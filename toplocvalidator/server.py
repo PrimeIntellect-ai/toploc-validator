@@ -26,6 +26,7 @@ from toplocvalidator.validation_flow import (
     process_group_files,
 )
 from toplocvalidator.file_retrieval.gcp import GcpBucket
+from toplocvalidator.file_processing import set_topk
 from toplocvalidator.datamodels import GroupValidationRequest
 
 # Set up logging
@@ -462,8 +463,16 @@ def main():
         default=1,
         help="Tensor parallel size for the vllm engine (default: 1)",
     )
+    parser.add_argument(
+        "--proof-topk",
+        type=int,
+        default=128,
+        help="Topk for loading the proofs from files (default: 128)",
+    )
 
     args = parser.parse_args()
+
+    set_topk(args.proof_topk)
 
     # Store model path in app state
     app.state.model_path = args.model_path
