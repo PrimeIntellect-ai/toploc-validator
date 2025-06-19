@@ -109,6 +109,7 @@ def _read_parquet_files(file_path: str) -> list[Dict[str, Any]]:
     # Check if 'seed' column exists in the dataset
     if "seed" in dataset.schema.names:
         required_columns.append("seed")
+        required_columns.append("temperature")
         has_seed = True
     else:
         has_seed = False
