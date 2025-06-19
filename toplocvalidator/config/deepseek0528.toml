@@ -1,0 +1,10 @@
+[validation]
+decode_batch_size = 32
+topk = 1024
+exp_mismatch_threshold = 615
+mant_mean_threshold = 40
+mant_median_threshold = 40
+
+[model]
+enforce_eager = true
+max_model_len = 28672
