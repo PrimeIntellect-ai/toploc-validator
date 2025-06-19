@@ -16,6 +16,15 @@ PROOF_LENGTH = len(ProofPoly.null(TOPK).to_base64())
 BYTES_PER_PROOF = len(ProofPoly.null(TOPK).to_bytes())
 
 
+def set_topk(topk: int):
+    global TOPK
+    TOPK = topk
+    global PROOF_LENGTH
+    PROOF_LENGTH = len(ProofPoly.null(TOPK).to_base64())
+    global BYTES_PER_PROOF
+    BYTES_PER_PROOF = len(ProofPoly.null(TOPK).to_bytes())
+
+
 @dataclass
 class InferenceEntry:
     prompt_ids: list[int]
