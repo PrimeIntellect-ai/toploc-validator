@@ -364,7 +364,7 @@ def _validation_worker(
                     full_hidden_states.shape[0]
                     == len(entry.prompt_ids) + len(entry.output_ids) - 1
                 )
-                hidden_states = full_hidden_states[len(entry.prompt_ids) :]
+                hidden_states = full_hidden_states[len(entry.prompt_ids) - 1 :]
                 saved_activations.clear()
 
                 # Collect all intermediate hidden states if needed
