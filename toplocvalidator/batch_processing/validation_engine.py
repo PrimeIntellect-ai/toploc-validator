@@ -337,10 +337,9 @@ def _validation_worker(
 
             failed = False
             for i, entry in enumerate(entries):
-                # We need to -1 because the last token has no hidden state.
                 # We also need to + decode_batch_size - 1 to round up.
                 if (
-                    len(entry.output_ids) + config.decode_batch_size - 2
+                    len(entry.output_ids) + config.decode_batch_size - 1
                 ) // config.decode_batch_size != len(entry.proofs):
                     complete_validation(
                         entries,
