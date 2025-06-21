@@ -213,17 +213,43 @@ async def process_group_validation(
                 filepaths=filepaths,
                 file_data=file_data,
             )
+
+        # Apply leaky bucket logic
+        try:
+            await leaky_bucket_lock.acquire()
             if state.status == ValidationStatus.ACCEPTED:
+                leaky_bucket_dict[file_data.group_id] = max(
+                    leaky_bucket_dict.get(file_data.group_id, 0) - 0.1, 0
+                )
+                # Set accepted flag for all files in the group
                 for f in filepaths:
                     gcp_bucket.set_accepted_flag(f)
-        await server_state.complete_validation(
-            filepath,
-            state.status,
-            state.reason,
-            state.failing_indices,
-            state.input_flops,
-            state.output_flops,
-        )
+            elif state.status == ValidationStatus.MISSING:
+                state.status = ValidationStatus.CRASHED  # TODO: This is for BC reasons
+            else:
+                logger.info(
+                    f"Leaky bucket: {file_data.group_id} has been rejected for {filepath}, incrementing leaky bucket"
+                )
+                leaky_bucket_dict[file_data.group_id] = (
+                    leaky_bucket_dict.get(file_data.group_id, 0) + 1
+                )
+
+            # If below leaky const, we accept but dont set the accepted flag
+            if leaky_bucket_dict[file_data.group_id] < env.TOPLOC_LEAKY_CONST:
+                state.status = ValidationStatus.ACCEPTED
+
+            logger.info(f"Leaky bucket counters: {leaky_bucket_dict}")
+            await server_state.complete_validation(
+                filepath,
+                state.status,
+                state.reason,
+                state.failing_indices,
+                state.input_flops,
+                state.output_flops,
+            )
+        finally:
+            leaky_bucket_lock.release()
+
     except Exception as e:
         await server_state.complete_validation(
             filepath, ValidationStatus.CRASHED, reason=str(e)
