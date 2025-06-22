@@ -210,6 +210,7 @@ def validate_toploc2(
         del chunk_logits
         torch.cuda.empty_cache()
 
+    logger.debug(f"Accepted with max lead: {lead.max()}")
     return ValidationStatus.ACCEPTED, None
 
 
@@ -341,6 +342,8 @@ def _validation_worker(
                 if (
                     len(entry.output_ids) + config.decode_batch_size - 1
                 ) // config.decode_batch_size != len(entry.proofs):
+                    logger.info(f"Output length: {len(entry.output_ids)}")
+                    logger.info(f"Proofs length: {len(entry.proofs)}")
                     complete_validation(
                         entries,
                         ValidationStatus.REJECTED,
@@ -449,7 +452,7 @@ def _validation_worker(
                                 f"[{stage_name}] Mantissa error median above {config.mant_median_threshold}",
                             )
 
-                    logger.info(
+                    logger.debug(
                         f"[{stage_name}] [Passed] Exp mismatch: {result.exp_mismatches} Mantissa error mean: {result.mant_err_mean:.2f} Mantissa error median: {result.mant_err_median:.2f}"
                     )
                     return True, None

@@ -553,6 +553,9 @@ def main():
     table.add_row("TP", str(args.tp))
     table.add_row("GCP Path", args.gcp_path)
     table.add_row("Config Path", args.config_path)
+    table.add_row("Proof Topk", str(args.proof_topk))
+    table.add_row("Use Step Reload", str(env.USE_STEP_RELOAD))
+    table.add_row("Toploc2 Enabled", str(not env.SKIP_TOPLOC2_CHECK))
     console.print(table)
 
     import uvicorn
