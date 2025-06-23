@@ -13,6 +13,7 @@ from typing import Annotated
 import subprocess
 from pathlib import Path
 import requests
+import socket
 
 from toplocvalidator import env
 from toplocvalidator.shardcast_downloader import run_main_bg
@@ -49,6 +50,16 @@ def initialize_gcp_bucket(gcp_path: str) -> None:
         )
     gcp_bucket = GcpBucket(gcp_path=gcp_path, credentials_base64=env.GCP_CREDENTIALS)
 
+
+def get_host_info() -> tuple[str, str]:
+    hostname: str = socket.gethostname()
+    ip_address: str = socket.gethostbyname(hostname)
+    return hostname, ip_address
+
+
+hostname, ip = get_host_info()
+print(f"Hostname: {hostname}")
+print(f"IP Address: {ip}")
 
 # Add security scheme
 security = HTTPBearer()
@@ -216,7 +227,11 @@ async def process_group_validation(
             )
 
         if env.TOPLOC_DISCORD_WEBHOOK and state.status != ValidationStatus.ACCEPTED:
-            txt = f"## [{state.status.value.upper()}]\n{filepath}\n\n**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n**Reason**\n{state.reason}"
+            txt = f"## [{state.status.value.upper()}] {validation_engine.model_name_or_path}\n{gcp_bucket.bucket_name}/{gcp_bucket.destination_folder}\n{filepath}\n\n"
+            txt += f"**Host**\n{hostname} {ip}\n\n"
+            txt += f"**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n"
+            txt += "**Reason**\n{state.reason}"
+
             payload = {}
             if state.reason:
                 payload["embeds"] = [{"description": txt}]
