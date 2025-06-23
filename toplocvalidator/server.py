@@ -230,7 +230,7 @@ async def process_group_validation(
             txt = f"## [{state.status.value.upper()}] {validation_engine.model_name_or_path}\n{gcp_bucket.bucket_name}/{gcp_bucket.destination_folder}\n{filepath}\n\n"
             txt += f"**Host**\n{hostname} {ip}\n\n"
             txt += f"**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n"
-            txt += "**Reason**\n{state.reason}"
+            txt += f"**Reason**\n{state.reason}"
 
             payload = {}
             if state.reason:
