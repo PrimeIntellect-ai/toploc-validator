@@ -275,13 +275,21 @@ class GcpBucket:
         await loop.run_in_executor(self.thread_pool, self.delete, blob_name)
 
     # TODO: async
-    def set_accepted_flag(self, filepath: str) -> None:
-        """Set the accepted flag for the given filepath."""
+    def set_accepted_flag(self, filepath: str, sample_count: int = 0) -> None:
+        """Set the accepted flag for the given filepath.
+
+        Args:
+            filepath: The filepath to set the accepted flag for
+            sample_count: The number of samples in the file
+        """
         # Right now we just push a flag file to the bucket
         flag_file_path = env.TMP_DIR / f"{filepath}.accepted"
         flag_file_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(flag_file_path, "w"):
-            pass
+
+        # Write entry count as JSON data
+        with open(flag_file_path, "w") as f:
+            json.dump({"sample_count": sample_count}, f)
+
         self.push(flag_file_path, _get_accepted_flag_path(filepath))
 
     async def delete_accepted_flag(self, filepath: str) -> bool:

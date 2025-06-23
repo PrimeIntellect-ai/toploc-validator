@@ -166,7 +166,7 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
                 leaky_bucket_dict[node_address] = max(
                     leaky_bucket_dict.get(node_address, 0) - 0.1, 0
                 )
-                gcp_bucket.set_accepted_flag(filepath)
+                gcp_bucket.set_accepted_flag(filepath, state.sample_count)
             elif result == ValidationStatus.MISSING:
                 result = ValidationStatus.CRASHED  # TODO: This is for BC reasons
             else:
@@ -223,7 +223,7 @@ async def process_group_validation(
                 )
                 # Set accepted flag for all files in the group
                 for f in filepaths:
-                    gcp_bucket.set_accepted_flag(f)
+                    gcp_bucket.set_accepted_flag(f, state.sample_count)
             elif state.status == ValidationStatus.MISSING:
                 state.status = ValidationStatus.CRASHED  # TODO: This is for BC reasons
             else:
