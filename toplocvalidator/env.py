@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     TOPLOC2_LEAD_THRESHOLD: float = 2.0
     TOPLOC2_PER_BATCH_FORGIVENESS: int = 10
 
+    TOPLOC_DISCORD_WEBHOOK: str = ""
+
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
@@ -90,6 +92,7 @@ _env = {
     "TOPLOC2_PER_BATCH_FORGIVENESS": lambda: int(
         os.getenv("TOPLOC2_PER_BATCH_FORGIVENESS", "10")
     ),
+    "TOPLOC_DISCORD_WEBHOOK": lambda: os.getenv("TOPLOC_DISCORD_WEBHOOK", ""),
 }
 
 
