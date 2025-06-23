@@ -285,6 +285,7 @@ async def validate_file(
         if server_state.validation_states[filepath].status in [
             ValidationStatus.ACCEPTED,
             ValidationStatus.PENDING,
+            ValidationStatus.REJECTED,
         ]:
             return {"message": f"File {filepath} has already been processed."}
         else:
