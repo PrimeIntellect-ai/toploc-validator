@@ -322,7 +322,10 @@ def _validation_worker(
             step = val_input.step
 
             # Setup intermediate hooks based on validation input
-            if val_input.intermediate_entries is not None:
+            if (
+                val_input.intermediate_entries is not None
+                and len(val_input.intermediate_entries) > 0
+            ):
                 num_stages = (
                     len(val_input.intermediate_entries) + 1
                 )  # +1 for final stage
@@ -542,7 +545,15 @@ def _validation_worker(
                 # Check toploc2
                 if not env.SKIP_TOPLOC2_CHECK:
                     hidden_states = full_hidden_states[len(entry.prompt_ids) - 1 :]
-                    status, message = validate_toploc2(llm, hidden_states, entry, tp)
+                    if (
+                        val_input.intermediate_entries is not None
+                        and len(val_input.intermediate_entries) > 0
+                    ):
+                        status, message = ValidationStatus.ACCEPTED, None
+                    else:
+                        status, message = validate_toploc2(
+                            llm, hidden_states, entry, tp
+                        )
                     if status != ValidationStatus.ACCEPTED:
                         complete_validation(entries, status, message)
                         failed = True
