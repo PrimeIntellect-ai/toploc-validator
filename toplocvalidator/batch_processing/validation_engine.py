@@ -13,6 +13,7 @@ from vllm.model_executor.model_loader.loader import _process_weights_after_loadi
 from toplocvalidator import env
 from toplocvalidator.validation_server import ValidationStatus
 from vllm.distributed.utils import get_pp_indices
+from collections import Counter
 
 if TYPE_CHECKING:
     from multiprocessing import Queue
@@ -201,9 +202,19 @@ def validate_toploc2(
 
         lead = variable_top1 - variable_chosen
 
+        if env.TOPLOC2_JUST_PRINT_LEAD_COUNT:
+            lead_count = {f"{k:.2f}": v for k, v in Counter(lead.tolist()).items()}
+            logger.info(f"Lead: {lead_count}")
+            del chunk_logits
+            torch.cuda.empty_cache()
+            continue
+
         # This prevents blatant cheating
-        if lead.max() > 15:
-            return ValidationStatus.REJECTED, f"Max lead of {lead.max()} > 15 found"
+        if lead.max() > env.TOPLOC2_LEAD_UPPER_THRESHOLD:
+            return (
+                ValidationStatus.REJECTED,
+                f"Max lead of {lead.max()} > {env.TOPLOC2_LEAD_UPPER_THRESHOLD} found",
+            )
         # TODO: We dont currently cover the top_p case, so we need to forgive some of the leads
         if (
             lead > env.TOPLOC2_LEAD_THRESHOLD
@@ -211,7 +222,6 @@ def validate_toploc2(
             logger.info(
                 f"Too many leads above {env.TOPLOC2_LEAD_THRESHOLD}: {(lead > env.TOPLOC2_LEAD_THRESHOLD).sum().item()}"
             )
-            from collections import Counter
 
             lead_count = {f"{k:.2f}": v for k, v in Counter(lead.tolist()).items()}
             logger.info(f"Lead: {lead_count}")
