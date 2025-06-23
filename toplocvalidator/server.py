@@ -216,11 +216,10 @@ async def process_group_validation(
             )
 
         if env.TOPLOC_DISCORD_WEBHOOK and state.status != ValidationStatus.ACCEPTED:
-            payload = {
-                "content": f"[{state.status.value.upper()}] {filepath} \nClaims: `{state.output_flops:,}` flops, `{state.sample_count:,}` samples"
-            }
+            txt = f"## [{state.status.value.upper()}]\n{filepath}\n\n**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n**Reason**\n{state.reason}"
+            payload = {}
             if state.reason:
-                payload["embeds"] = [{"description": state.reason}]
+                payload["embeds"] = [{"description": txt}]
             requests.post(env.TOPLOC_DISCORD_WEBHOOK, json=payload)
         # Apply leaky bucket logic
         try:
