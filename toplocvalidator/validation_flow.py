@@ -235,6 +235,19 @@ async def process_group_files(
                 failing_indices=[len(filepaths) - 1],
             )
 
+        # Calculate flop counts based on ALL entries for accurate work counting
+        flop_counts = [
+            get_inference_input_output_flops(
+                engine.model_name_or_path,
+                len(entry.prompt_ids),
+                len(entry.output_ids),
+            )
+            for entry in all_final_entries
+        ]
+        input_flops = sum(i[0] for i in flop_counts)
+        output_flops = sum(i[1] for i in flop_counts)
+        logger.info(f"Input flops: {input_flops}, Output flops: {output_flops}")
+
         # Load all intermediate entries
         intermediate_entries_list: list[list["InferenceEntry"]] = []
         for i, filepath in enumerate(filepaths[:-1]):
@@ -253,6 +266,8 @@ async def process_group_files(
                             reason=f"Intermediate file {filepath} has {len(all_intermediate_entries)} entries, "
                             f"but final file has {len(all_final_entries)} entries",
                             failing_indices=[i],
+                            input_flops=input_flops,
+                            output_flops=output_flops,
                         )
                     sampled_intermediate_entries = [
                         all_intermediate_entries[idx] for idx in sampled_indices
@@ -265,6 +280,8 @@ async def process_group_files(
                     status=ValidationStatus.CRASHED,
                     reason=str(e),
                     failing_indices=[i],
+                    input_flops=input_flops,
+                    output_flops=output_flops,
                 )
 
         # Check data sampling on final file
@@ -285,6 +302,8 @@ async def process_group_files(
                     status=ValidationStatus.REJECTED,
                     reason=message,
                     failing_indices=[len(filepaths) - 1],
+                    input_flops=input_flops,
+                    output_flops=output_flops,
                 )
 
         # Validate all stages in a single forward pass
@@ -316,6 +335,8 @@ async def process_group_files(
                 status=ValidationStatus.REJECTED,
                 reason=message,
                 failing_indices=[failing_file_index],
+                input_flops=input_flops,
+                output_flops=output_flops,
             )
         elif validity == ValidationStatus.CRASHED:
             logger.error(f"Error validating files: {message}")
@@ -323,21 +344,11 @@ async def process_group_files(
             return ValidationState(
                 status=ValidationStatus.CRASHED,
                 reason=message,
+                input_flops=input_flops,
+                output_flops=output_flops,
             )
         else:
             logger.info("Accepting all files")
-            # Calculate flop counts based on ALL entries for accurate work counting
-            flop_counts = [
-                get_inference_input_output_flops(
-                    engine.model_name_or_path,
-                    len(entry.prompt_ids),
-                    len(entry.output_ids),
-                )
-                for entry in all_final_entries
-            ]
-            input_flops = sum(i[0] for i in flop_counts)
-            output_flops = sum(i[1] for i in flop_counts)
-            logger.info(f"Input flops: {input_flops}, Output flops: {output_flops}")
             return ValidationState(
                 status=ValidationStatus.ACCEPTED,
                 input_flops=input_flops,
