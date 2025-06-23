@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
 import subprocess
 from pathlib import Path
+import requests
 
 from toplocvalidator import env
 from toplocvalidator.shardcast_downloader import run_main_bg
@@ -214,6 +215,12 @@ async def process_group_validation(
                 file_data=file_data,
             )
 
+        if env.TOPLOC_DISCORD_WEBHOOK and state.status != ValidationStatus.ACCEPTED:
+            txt = f"## [{state.status.value.upper()}]\n{filepath}\n\n**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n**Reason**\n{state.reason}"
+            payload = {}
+            if state.reason:
+                payload["embeds"] = [{"description": txt}]
+            requests.post(env.TOPLOC_DISCORD_WEBHOOK, json=payload)
         # Apply leaky bucket logic
         try:
             await leaky_bucket_lock.acquire()
