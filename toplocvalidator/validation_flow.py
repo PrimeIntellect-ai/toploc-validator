@@ -139,7 +139,7 @@ async def process_file(
         else:
             logger.info(f"Accepting file {filepath}")
             return ValidationState(
-                status=ValidationStatus.ACCEPTED, entry_count=len(inference_entries)
+                status=ValidationStatus.ACCEPTED, sample_count=len(inference_entries)
             )
     except Exception as e:
         logger.error(f"Error validating file {filepath}: {e}")
@@ -355,7 +355,7 @@ async def process_group_files(
                 status=ValidationStatus.ACCEPTED,
                 input_flops=input_flops,
                 output_flops=output_flops,
-                entry_count=len(all_final_entries),
+                sample_count=len(all_final_entries),
             )
     except Exception as e:
         logger.error(f"Error validating files: {e}")
