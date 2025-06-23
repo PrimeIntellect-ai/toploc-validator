@@ -397,7 +397,7 @@ def _validation_worker(
                         )
                         current_intermediate_activations[stage].clear()
                         intermediate_hidden_states = intermediate_hidden_states[
-                            len(entry.prompt_ids) :
+                            len(entry.prompt_ids) - 1 :
                         ]
                         all_intermediate_hidden_states.append(
                             intermediate_hidden_states
