@@ -126,7 +126,6 @@ def get_logits(driver_worker, chunk_states: torch.Tensor):
 
 GUMBEL_BATCH_SIZE = 2**16
 MAX_CHUNK_SIZE = 512
-LEAD_THRESHOLD = 2.0
 
 
 def generate_neg_gumbel_noise(
@@ -202,15 +201,32 @@ def validate_toploc2(
 
         lead = variable_top1 - variable_chosen
 
-        if lead.max() > LEAD_THRESHOLD:
-            logger.info(f"Lead above {LEAD_THRESHOLD}")
-            logger.info(f"Lead: {lead}")
-            return ValidationStatus.REJECTED, f"Lead above {LEAD_THRESHOLD}"
+        # This prevents blatant cheating
+        if lead.max() > 15:
+            return ValidationStatus.REJECTED, f"Max lead of {lead.max()} > 15 found"
+        # TODO: We dont currently cover the top_p case, so we need to forgive some of the leads
+        if (
+            lead > env.TOPLOC2_LEAD_THRESHOLD
+        ).sum().item() > env.TOPLOC2_PER_BATCH_FORGIVENESS:
+            logger.info(
+                f"Too many leads above {env.TOPLOC2_LEAD_THRESHOLD}: {(lead > env.TOPLOC2_LEAD_THRESHOLD).sum().item()}"
+            )
+            from collections import Counter
+
+            lead_count = {f"{k:.2f}": v for k, v in Counter(lead.tolist()).items()}
+            logger.info(f"Lead: {lead_count}")
+            return (
+                ValidationStatus.REJECTED,
+                f"Too many leads above {env.TOPLOC2_LEAD_THRESHOLD}",
+            )
+        else:
+            logger.debug(
+                f"Accepted with max lead: {lead.max()} and {(lead > env.TOPLOC2_LEAD_THRESHOLD).sum().item()} leads above {env.TOPLOC2_LEAD_THRESHOLD}"
+            )
         # Free memory for the next fwd
         del chunk_logits
         torch.cuda.empty_cache()
 
-    logger.debug(f"Accepted with max lead: {lead.max()}")
     return ValidationStatus.ACCEPTED, None
 
 
@@ -480,7 +496,7 @@ def _validation_worker(
                     # We have intermediate entries - need to check them
                     if final_passed:
                         # Final stage passed, all good
-                        logger.info("Final stage passed, accepting all")
+                        logger.debug("Final stage passed, accepting all")
                     else:
                         # Final stage failed, check intermediate stages backwards
                         failing_stage_index = len(

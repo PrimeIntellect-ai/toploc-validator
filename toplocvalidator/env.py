@@ -33,6 +33,10 @@ if TYPE_CHECKING:
     TOPLOC_LOG_LEVEL: str = "INFO"
     TOPLOC_LEAKY_CONST: int = 3
 
+    # Toploc 2 check
+    TOPLOC2_LEAD_THRESHOLD: float = 2.0
+    TOPLOC2_PER_BATCH_FORGIVENESS: int = 10
+
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
@@ -82,6 +86,10 @@ _env = {
         "SKIP_PARQUET_SCHEMA_CHECK", "false"
     ).lower()
     in ["true", "1", "yes", "y"],
+    "TOPLOC2_LEAD_THRESHOLD": lambda: float(os.getenv("TOPLOC2_LEAD_THRESHOLD", "2.0")),
+    "TOPLOC2_PER_BATCH_FORGIVENESS": lambda: int(
+        os.getenv("TOPLOC2_PER_BATCH_FORGIVENESS", "10")
+    ),
 }
 
 
