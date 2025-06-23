@@ -29,6 +29,7 @@ class ValidationState:
     failing_indices: list[int] = field(default_factory=list)
     input_flops: int = 0
     output_flops: int = 0
+    sample_count: int = 0  # Not kept by the server, just used by flag upload
 
 
 class ValidationStateManager:
