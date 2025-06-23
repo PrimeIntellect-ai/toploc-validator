@@ -35,7 +35,9 @@ if TYPE_CHECKING:
 
     # Toploc 2 check
     TOPLOC2_LEAD_THRESHOLD: float = 2.0
+    TOPLOC2_LEAD_UPPER_THRESHOLD: float = 15.0
     TOPLOC2_PER_BATCH_FORGIVENESS: int = 10
+    TOPLOC2_JUST_PRINT_LEAD_COUNT: bool = False
 
     TOPLOC_DISCORD_WEBHOOK: str = ""
 
@@ -89,9 +91,16 @@ _env = {
     ).lower()
     in ["true", "1", "yes", "y"],
     "TOPLOC2_LEAD_THRESHOLD": lambda: float(os.getenv("TOPLOC2_LEAD_THRESHOLD", "2.0")),
+    "TOPLOC2_LEAD_UPPER_THRESHOLD": lambda: float(
+        os.getenv("TOPLOC2_LEAD_UPPER_THRESHOLD", "15")
+    ),
     "TOPLOC2_PER_BATCH_FORGIVENESS": lambda: int(
         os.getenv("TOPLOC2_PER_BATCH_FORGIVENESS", "10")
     ),
+    "TOPLOC2_JUST_PRINT_LEAD_COUNT": lambda: os.getenv(
+        "TOPLOC2_JUST_PRINT_LEAD_COUNT", "false"
+    ).lower()
+    in ["true", "1", "yes", "y"],
     "TOPLOC_DISCORD_WEBHOOK": lambda: os.getenv("TOPLOC_DISCORD_WEBHOOK", ""),
 }
 
