@@ -211,10 +211,32 @@ def validate_toploc2(
 
         # This prevents blatant cheating
         if lead.max() > env.TOPLOC2_LEAD_UPPER_THRESHOLD:
-            return (
-                ValidationStatus.REJECTED,
-                f"Max lead of {lead.max()} > {env.TOPLOC2_LEAD_UPPER_THRESHOLD} found",
-            )
+            bad_point = lead.argmax()
+            probs = chunk_logits[bad_point].softmax(dim=-1)
+            warning = "### Instability Detected weird point\n"
+            warning += f"Bad point: {bad_point}\n"
+            warning += f"Top 5 probs: {probs.topk(5).values}\n"
+            warning += f"Chosen prob: {probs[entry.output_ids[chunk_start + bad_point]]}\n"
+            warning += f"Variable top1: {variable_top1[bad_point]}\n"
+            warning += f"Variable chosen: {variable_chosen[bad_point]}\n"
+            warning += f"Variable top5: {variable[bad_point].topk(5).values}\n"
+            warning += f"Variable top5 indices: {variable[bad_point].topk(5).indices}\n"
+            logger.warning(warning)
+            if variable_chosen[bad_point] in variable[bad_point].topk(5).values and bad_point != (variable.shape[0] - 1):
+                warning += "Forgiven\n"
+                logger.info("Forgiven")
+
+                if env.TOPLOC_DISCORD_WEBHOOK:
+                    import requests
+                    payload = {}
+                    if warning:
+                        payload["embeds"] = [{"description": warning}]
+                    requests.post(env.TOPLOC_DISCORD_WEBHOOK, json=payload)
+            else:
+                return (
+                    ValidationStatus.REJECTED,
+                    f"Max lead of {lead.max()} > {env.TOPLOC2_LEAD_UPPER_THRESHOLD} found. {warning}",
+                )
         # TODO: We dont currently cover the top_p case, so we need to forgive some of the leads
         if (
             lead > env.TOPLOC2_LEAD_THRESHOLD
