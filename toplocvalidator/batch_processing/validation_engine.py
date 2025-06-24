@@ -213,7 +213,7 @@ def validate_toploc2(
         if lead.max() > env.TOPLOC2_LEAD_UPPER_THRESHOLD:
             bad_point = lead.argmax()
             probs = chunk_logits[bad_point].softmax(dim=-1)
-            warning = "### [Testing] Detected weird point\n"
+            warning = "### Instability Detected weird point\n"
             warning += f"Bad point: {bad_point}\n"
             warning += f"Top 5 probs: {probs.topk(5).values}\n"
             warning += f"Chosen prob: {probs[entry.output_ids[chunk_start + bad_point]]}\n"
