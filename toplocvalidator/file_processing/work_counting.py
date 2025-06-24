@@ -9,6 +9,7 @@ from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
 from transformers.models.qwen3_moe.configuration_qwen3_moe import Qwen3MoeConfig
 
 # Note: Only matmuls are counted
+from toplocvalidator import env
 
 
 @lru_cache()
@@ -208,11 +209,11 @@ def get_inference_input_output_flops(
 ) -> tuple[int, int]:
     config = _get_config(model_name_or_path)
     if isinstance(config, Qwen3Config) or isinstance(config, Qwen3MoeConfig):
-        return get_inference_input_output_flops_qwen3(
+        input_flops, output_flops = get_inference_input_output_flops_qwen3(
             config, num_input_tokens, num_output_tokens
         )
     elif isinstance(config, DeepseekV3Config):
-        return get_inference_input_output_flops_deepseek_v3(
+        input_flops, output_flops = get_inference_input_output_flops_deepseek_v3(
             config, num_input_tokens, num_output_tokens
         )
     else:
@@ -221,4 +222,12 @@ def get_inference_input_output_flops(
             UserWarning,
         )
         num_params = _get_num_params(model_name_or_path)
-        return 2 * num_params * num_input_tokens, 2 * num_params * num_output_tokens
+        input_flops, output_flops = (
+            2 * num_params * num_input_tokens,
+            2 * num_params * num_output_tokens,
+        )
+
+    return (
+        env.TOPLOC_FLOP_SCALE_FACTOR * input_flops,
+        env.TOPLOC_FLOP_SCALE_FACTOR * output_flops,
+    )

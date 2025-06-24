@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     TOPLOC2_JUST_PRINT_LEAD_COUNT: bool = False
 
     TOPLOC_DISCORD_WEBHOOK: str = ""
+    TOPLOC_FLOP_SCALE_FACTOR: int = 1
 
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
@@ -102,6 +103,7 @@ _env = {
     ).lower()
     in ["true", "1", "yes", "y"],
     "TOPLOC_DISCORD_WEBHOOK": lambda: os.getenv("TOPLOC_DISCORD_WEBHOOK", ""),
+    "TOPLOC_FLOP_SCALE_FACTOR": lambda: int(os.getenv("TOPLOC_FLOP_SCALE_FACTOR", "1")),
 }
 
 
