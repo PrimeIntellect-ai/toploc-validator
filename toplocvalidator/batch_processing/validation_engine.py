@@ -235,7 +235,7 @@ def validate_toploc2(
             else:
                 return (
                     ValidationStatus.REJECTED,
-                    f"Max lead of {lead.max()} > {env.TOPLOC2_LEAD_UPPER_THRESHOLD} found",
+                    f"Max lead of {lead.max()} > {env.TOPLOC2_LEAD_UPPER_THRESHOLD} found. {warning}",
                 )
         # TODO: We dont currently cover the top_p case, so we need to forgive some of the leads
         if (
