@@ -417,6 +417,54 @@ async def health_check():
     return {"status": "healthy", "message": "Server is ready"}
 
 
+class ValidationStatesDistribution(BaseModel):
+    pending: int = 0
+    accepted: int = 0
+    rejected: int = 0
+    crashed: int = 0
+    missing: int = 0
+    total: int = 0
+
+
+@app.get(
+    "/validation-states-distribution",
+    response_model=ValidationStatesDistribution,
+    tags=["Analytics"],
+)
+async def get_validation_states_distribution(
+    token: Annotated[str, Depends(verify_token)],
+) -> ValidationStatesDistribution:
+    """
+    Get the distribution of validation states across all processed files.
+
+    Returns:
+    - ValidationStatesDistribution: Object containing counts for each validation state
+    """
+    # Initialize counters
+    distribution = {
+        ValidationStatus.PENDING: 0,
+        ValidationStatus.ACCEPTED: 0,
+        ValidationStatus.REJECTED: 0,
+        ValidationStatus.CRASHED: 0,
+        ValidationStatus.MISSING: 0,
+    }
+
+    # Count states - This isnt thread safe but we dont care
+    for state in server_state.validation_states.values():
+        if state.status in distribution:
+            distribution[state.status] += 1
+
+    # Return the distribution
+    return ValidationStatesDistribution(
+        pending=distribution[ValidationStatus.PENDING],
+        accepted=distribution[ValidationStatus.ACCEPTED],
+        rejected=distribution[ValidationStatus.REJECTED],
+        crashed=distribution[ValidationStatus.CRASHED],
+        missing=distribution[ValidationStatus.MISSING],
+        total=sum(distribution.values()),
+    )
+
+
 # Note: we still need filepath here because it might be in a directory
 @app.post("/validategroup/{filepath:path}", tags=["Group Operations"])
 async def validate_grouped_files(
