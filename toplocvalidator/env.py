@@ -42,6 +42,10 @@ if TYPE_CHECKING:
     TOPLOC_DISCORD_WEBHOOK: str = ""
     TOPLOC_FLOP_SCALE_FACTOR: int = 1
 
+    # Worker configuration for distributed validation
+    WORKER_URLS: list[str] | None = None  # Comma-separated list of worker URLs
+    ENABLE_DISTRIBUTED: bool = False  # Enable distributed validation
+
 _env = {
     "SKIP_FILESHA_CHECK": lambda: os.getenv("SKIP_FILESHA_CHECK", "false").lower()
     in ["true", "1", "yes", "y"],
@@ -104,6 +108,11 @@ _env = {
     in ["true", "1", "yes", "y"],
     "TOPLOC_DISCORD_WEBHOOK": lambda: os.getenv("TOPLOC_DISCORD_WEBHOOK", ""),
     "TOPLOC_FLOP_SCALE_FACTOR": lambda: int(os.getenv("TOPLOC_FLOP_SCALE_FACTOR", "1")),
+    "WORKER_URLS": lambda: os.getenv("WORKER_URLS", "").split(",")
+    if os.getenv("WORKER_URLS", "")
+    else None,
+    "ENABLE_DISTRIBUTED": lambda: os.getenv("ENABLE_DISTRIBUTED", "false").lower()
+    in ["true", "1", "yes", "y"],
 }
 
 

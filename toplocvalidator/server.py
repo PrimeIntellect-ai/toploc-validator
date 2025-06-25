@@ -30,6 +30,7 @@ from toplocvalidator.validation_flow import (
 from toplocvalidator.file_retrieval.gcp import GcpBucket
 from toplocvalidator.file_processing import set_topk
 from toplocvalidator.datamodels import GroupValidationRequest
+from toplocvalidator.distributed_validation import DistributedValidationManager
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 server_state = ValidationStateManager()
 validation_engine = None
+distributed_manager: DistributedValidationManager | None = None
 
 gcp_bucket: GcpBucket | None = None
 
@@ -164,7 +166,15 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
         # Use debug validation if debug time is set, otherwise use real validation
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, sha)
+            state = ValidationState(status=result, reason="Debug validation")
+        elif env.ENABLE_DISTRIBUTED and distributed_manager:
+            # Use distributed validation
+            state = await distributed_manager.validate_file(filepath, sha, node_address)
+            result = state.status
         else:
+            # Use local validation
+            if not validation_engine or not gcp_bucket:
+                raise RuntimeError("Validation engine or GCP bucket not initialized")
             state = await process_file(
                 engine=validation_engine,
                 gcp_bucket=gcp_bucket,
