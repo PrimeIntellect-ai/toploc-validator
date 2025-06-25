@@ -19,6 +19,7 @@ dependencies = [
     "shardcast>=0.1.8",
     "setuptools",
     "datasets",
+    "aiohttp",
 ]
 
 [project.optional-dependencies]
@@ -36,6 +37,7 @@ dev-dependencies = [
 
 [project.scripts]
 toplocvalidator = "toplocvalidator.server:main"
+toplocvalidator-worker = "toplocvalidator.worker_server:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -115,8 +115,23 @@ async def lifespan(app: FastAPI):
     else:
         shardcast_process = None
 
+    # Initialize distributed validation manager if enabled
+    global distributed_manager
+    if env.ENABLE_DISTRIBUTED and env.WORKER_URLS:
+        logger.info(
+            f"Initializing distributed validation with workers: {env.WORKER_URLS}"
+        )
+        distributed_manager = DistributedValidationManager(env.WORKER_URLS)
+        await distributed_manager.start()
+    else:
+        distributed_manager = None
+
     yield
     # Shutdown
+    if distributed_manager:
+        logger.info("Stopping distributed validation manager")
+        await distributed_manager.stop()
+
     logger.info(f"Cleaning up temporary directory: {env.TMP_DIR}")
     try:
         if env.TMP_DIR.exists():
@@ -129,7 +144,8 @@ async def lifespan(app: FastAPI):
         import signal
 
         # SIGTERM is not working, so we use SIGKILL
-        os.kill(shardcast_process.pid, signal.SIGKILL)
+        if shardcast_process.pid:
+            os.kill(shardcast_process.pid, signal.SIGKILL)
         shardcast_process.join()
 
 
@@ -188,7 +204,8 @@ async def process_validation(filepath: str, sha: str, node_address: str) -> None
                 leaky_bucket_dict[node_address] = max(
                     leaky_bucket_dict.get(node_address, 0) - 0.1, 0
                 )
-                gcp_bucket.set_accepted_flag(filepath, state.sample_count)
+                if gcp_bucket:
+                    gcp_bucket.set_accepted_flag(filepath, state.sample_count)
             elif result == ValidationStatus.MISSING:
                 result = ValidationStatus.CRASHED  # TODO: This is for BC reasons
             else:
@@ -222,8 +239,19 @@ async def process_group_validation(
     try:
         if hasattr(app.state, "debug_validation_time"):
             result = await debug_validate_file(filepath, ", ".join(file_data.file_shas))
-            state = ValidationState(status=result.status, reason="Debug validation")
+            state = ValidationState(status=result, reason="Debug validation")
+        elif env.ENABLE_DISTRIBUTED and distributed_manager:
+            # Use distributed validation
+            p_filepath = Path(filepath)
+            filepaths = [
+                str(p_filepath.with_name(f"{p_filepath.stem}-{i}{p_filepath.suffix}"))
+                for i in range(file_data.group_size)
+            ]
+            state = await distributed_manager.validate_group(filepath, file_data)
         else:
+            # Use local validation
+            if not validation_engine or not gcp_bucket:
+                raise RuntimeError("Validation engine or GCP bucket not initialized")
             p_filepath = Path(filepath)
             filepaths = [
                 str(p_filepath.with_name(f"{p_filepath.stem}-{i}{p_filepath.suffix}"))
@@ -328,7 +356,7 @@ async def validate_file(
 
     # Run validation in background without waiting for it to complete
     asyncio.create_task(
-        process_validation(filepath, file_data.file_sha, file_data.address)
+        process_validation(filepath, file_data.file_sha, file_data.address or "unknown")
     )
 
     return {"message": f"Validation started for {filepath}"}
@@ -426,6 +454,23 @@ async def health_check():
         )
 
     return {"status": "healthy", "message": "Server is ready"}
+
+
+@app.get("/workers", tags=["Health Check"])
+async def get_workers_status(token: Annotated[str, Depends(verify_token)]):
+    """
+    Get the status of all worker servers when distributed mode is enabled.
+
+    Returns:
+        List of worker status information or error if distributed mode is not enabled
+    """
+    if not env.ENABLE_DISTRIBUTED or not distributed_manager:
+        raise HTTPException(status_code=400, detail="Distributed mode is not enabled")
+
+    return {
+        "workers": distributed_manager.get_workers_status(),
+        "distributed_enabled": True,
+    }
 
 
 class ValidationStatesDistribution(BaseModel):
