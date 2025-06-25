@@ -19,6 +19,7 @@ dependencies = [
     "shardcast>=0.1.8",
     "setuptools",
     "datasets",
+    "aiohttp",
 ]
 
 [project.optional-dependencies]
