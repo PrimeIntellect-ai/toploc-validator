@@ -7,6 +7,7 @@ import aiohttp
 from dataclasses import dataclass
 from datetime import datetime
 
+from toplocvalidator import env
 from toplocvalidator.validation_server import ValidationStatus, ValidationState
 from toplocvalidator.datamodels import GroupValidationRequest
 
@@ -86,7 +87,7 @@ class DistributedValidationManager:
 
         try:
             async with self.session.get(
-                f"{worker.url}/worker/health", timeout=aiohttp.ClientTimeout(total=5)
+                f"{worker.url}/health", timeout=aiohttp.ClientTimeout(total=5)
             ) as response:
                 worker.is_healthy = response.status == 200
                 worker.last_health_check = datetime.now()
@@ -140,18 +141,27 @@ class DistributedValidationManager:
 
         worker.current_load += 1
         try:
+            # Build request data matching the server's ValidationRequest model
             request_data = {
-                "filepath": filepath,
                 "file_sha": file_sha,
-                "node_address": node_address,
+                "address": node_address,
             }
 
             logger.info(f"Routing validation of {filepath} to worker {worker.url}")
 
+            # Add auth header if token is set
+            headers = {}
+            if env.TOPLOCVALIDATOR_AUTH_TOKEN:
+                headers["Authorization"] = f"Bearer {env.TOPLOCVALIDATOR_AUTH_TOKEN}"
+
+            # Call the worker's validate endpoint
             async with self.session.post(
-                f"{worker.url}/worker/validate",
+                f"{worker.url}/validate/{filepath}",
                 json=request_data,
-                timeout=aiohttp.ClientTimeout(total=600),  # 10 minute timeout
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(
+                    total=30
+                ),  # Short timeout for initial request
             ) as response:
                 if response.status != 200:
                     error_text = await response.text()
@@ -163,14 +173,36 @@ class DistributedValidationManager:
                         reason=f"Worker error: {response.status} - {error_text}",
                     )
 
-                result = await response.json()
+                # The worker will start validation and return immediately
+                # We need to poll for the result
+                await asyncio.sleep(1)  # Give it a moment to start
 
-                # Convert response to ValidationState
-                status = ValidationStatus(result["status"])
+                # Poll the status endpoint
+                max_polls = 600  # 10 minutes with 1 second intervals
+                for _ in range(max_polls):
+                    async with self.session.get(
+                        f"{worker.url}/status/{filepath}",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=5),
+                    ) as status_response:
+                        if status_response.status == 200:
+                            status_result = await status_response.json()
+                            status_value = status_result["status"]
+
+                            if status_value != "pending":
+                                # Validation complete
+                                return ValidationState(
+                                    status=ValidationStatus(status_value),
+                                    reason="",  # Basic status endpoint doesn't return reason
+                                    sample_count=0,  # Basic status endpoint doesn't return sample count
+                                )
+
+                    await asyncio.sleep(1)
+
+                # Timeout
                 return ValidationState(
-                    status=status,
-                    reason=result.get("reason", ""),
-                    sample_count=result.get("sample_count", 0),
+                    status=ValidationStatus.CRASHED,
+                    reason="Worker validation timeout",
                 )
 
         except asyncio.TimeoutError:
@@ -217,18 +249,26 @@ class DistributedValidationManager:
 
         worker.current_load += 1
         try:
-            request_data = {"filepath": filepath, "file_data": file_data.model_dump()}
+            # Use the standard server endpoint
+            request_data = file_data.model_dump()
 
             logger.info(
                 f"Routing group validation of {filepath} to worker {worker.url}"
             )
 
+            # Add auth header if token is set
+            headers = {}
+            if env.TOPLOCVALIDATOR_AUTH_TOKEN:
+                headers["Authorization"] = f"Bearer {env.TOPLOCVALIDATOR_AUTH_TOKEN}"
+
+            # Call the worker's validategroup endpoint
             async with self.session.post(
-                f"{worker.url}/worker/validategroup",
+                f"{worker.url}/validategroup/{filepath}",
                 json=request_data,
+                headers=headers,
                 timeout=aiohttp.ClientTimeout(
-                    total=1200
-                ),  # 20 minute timeout for groups
+                    total=30
+                ),  # Short timeout for initial request
             ) as response:
                 if response.status != 200:
                     error_text = await response.text()
@@ -240,17 +280,39 @@ class DistributedValidationManager:
                         reason=f"Worker error: {response.status} - {error_text}",
                     )
 
-                result = await response.json()
+                # The worker will start validation and return immediately
+                # We need to poll for the result using the statusgroup endpoint
+                await asyncio.sleep(1)  # Give it a moment to start
 
-                # Convert response to ValidationState
-                status = ValidationStatus(result["status"])
+                # Poll the statusgroup endpoint
+                max_polls = 1200  # 20 minutes with 1 second intervals
+                for _ in range(max_polls):
+                    async with self.session.get(
+                        f"{worker.url}/statusgroup/{filepath}",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=5),
+                    ) as status_response:
+                        if status_response.status == 200:
+                            result = await status_response.json()
+                            status_value = result["status"]
+
+                            if status_value != "pending":
+                                # Validation complete
+                                return ValidationState(
+                                    status=ValidationStatus(status_value),
+                                    reason=result.get("reason", ""),
+                                    failing_indices=result.get("failing_indices", []),
+                                    input_flops=result.get("input_flops", 0),
+                                    output_flops=result.get("output_flops", 0),
+                                    sample_count=0,  # Not available in statusgroup endpoint
+                                )
+
+                    await asyncio.sleep(1)
+
+                # Timeout
                 return ValidationState(
-                    status=status,
-                    reason=result.get("reason", ""),
-                    failing_indices=result.get("failing_indices", []),
-                    input_flops=result.get("input_flops", 0),
-                    output_flops=result.get("output_flops", 0),
-                    sample_count=result.get("sample_count", 0),
+                    status=ValidationStatus.CRASHED,
+                    reason="Worker validation timeout",
                 )
 
         except asyncio.TimeoutError:

@@ -37,7 +37,6 @@ dev-dependencies = [
 
 [project.scripts]
 toplocvalidator = "toplocvalidator.server:main"
-toplocvalidator-worker = "toplocvalidator.worker_server:main"
 
 [build-system]
 requires = ["hatchling"]
