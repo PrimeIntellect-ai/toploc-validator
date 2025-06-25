@@ -231,7 +231,7 @@ async def process_group_validation(
             txt += f"**Host**\n{hostname} {ip}\n\n"
             txt += f"**Claims**\n{state.output_flops:,} flops {state.sample_count:,} samples\n\n"
             txt += f"**Reason**\n{state.reason}\n\n"
-            txt += f"**Leaky bucket counter (Before)**\n{leaky_bucket_dict}"
+            txt += f"**Leaky bucket counter (Before)**\n{[(k, v) for k, v in leaky_bucket_dict.items() if v > 0]}"
 
             payload = {}
             if state.reason:
