@@ -626,6 +626,8 @@ class ValidationEngine:
         self.config = ValidationConfig.from_toml(config_path)
         self.model_name_or_path = model_name_or_path
         self.tp = tp
+        self._restart_lock = asyncio.Lock()
+        self._pending_validations: Dict[str, ValidationOutput] = {}
         self.start()
 
     def is_model_loaded(self) -> bool:
@@ -646,6 +648,44 @@ class ValidationEngine:
             ),
         )
         self.worker.start()
+        logger.info(f"Started validation worker process (PID: {self.worker.pid})")
+
+    def _is_worker_alive(self) -> bool:
+        """Check if the worker process is still alive."""
+        return self.worker is not None and self.worker.is_alive()
+
+    def _restart_worker(self) -> None:
+        """Restart the worker process after a crash."""
+        logger.warning("Validation worker crashed, restarting...")
+        
+        # Clean up old worker
+        if self.worker is not None:
+            if self.worker.is_alive():
+                self.worker.terminate()
+            self.worker.join(timeout=5)
+        
+        # Clear the input queue to remove stale items
+        while not self.input_queue.empty():
+            try:
+                self.input_queue.get_nowait()
+            except:
+                break
+        
+        # Reset model loaded event
+        self.model_loaded_event.clear()
+        
+        # Fail any pending validations
+        for rid, output in list(self._pending_validations.items()):
+            if not output.event.is_set():
+                output.set_result(
+                    ValidationStatus.CRASHED,
+                    "Validation worker crashed during processing",
+                )
+        self._pending_validations.clear()
+        
+        # Start new worker
+        self.start()
+        logger.info("Validation worker restarted successfully")
 
     async def validate_entries(
         self, entries: "list[InferenceEntry]", step: Optional[int] = None
@@ -658,25 +698,51 @@ class ValidationEngine:
         Returns:
             Tuple of (validation_status, error_message)
         """
+        # Check if worker is alive and restart if needed
+        async with self._restart_lock:
+            if not self._is_worker_alive():
+                self._restart_worker()
+
         loop = asyncio.get_event_loop()
         # Send entry to worker process
         # Note: We use the first entry's rid to coordinate the validation of all entries.
         # Probably better to refactor rid to an entries object but this works for now.
         validation_output = ValidationOutput(event=self.manager.Event())
         self.rid_to_output[entries[0].rid] = validation_output
+        self._pending_validations[entries[0].rid] = validation_output
 
         start_time = time.time()
-        await loop.run_in_executor(
-            None, self.input_queue.put, ValidationInput(entries, None, step)
-        )
-        # Get result from worker process
-        await loop.run_in_executor(None, validation_output.event.wait)
+        
+        # Monitor worker health while waiting
+        try:
+            await loop.run_in_executor(
+                None, self.input_queue.put, ValidationInput(entries, None, step)
+            )
+            
+            # Wait for result with periodic worker health checks
+            while not validation_output.event.wait(timeout=5.0):
+                if not self._is_worker_alive():
+                    logger.error("Worker died during validation")
+                    if entries[0].rid in self._pending_validations:
+                        del self._pending_validations[entries[0].rid]
+                    return (
+                        ValidationStatus.CRASHED,
+                        "Validation worker crashed during processing",
+                    )
+        except Exception as e:
+            logger.error(f"Error during validation: {e}")
+            if entries[0].rid in self._pending_validations:
+                del self._pending_validations[entries[0].rid]
+            return ValidationStatus.CRASHED, f"Validation error: {str(e)}"
+        
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
         # TODO: This is kind of a hack because of the way ManagerDict works.
         # Maybe we can fix later but it works for now.
         validation_output = self.rid_to_output[entries[0].rid]
         result = validation_output.get_result()
         del self.rid_to_output[entries[0].rid]
+        if entries[0].rid in self._pending_validations:
+            del self._pending_validations[entries[0].rid]
         # Return only status and message for backward compatibility
         return result[0], result[1]
 
@@ -696,18 +762,43 @@ class ValidationEngine:
         if step is not None:
             raise NotImplementedError("Step is not supported for grouped entries yet")
 
+        # Check if worker is alive and restart if needed
+        async with self._restart_lock:
+            if not self._is_worker_alive():
+                self._restart_worker()
+
         loop = asyncio.get_event_loop()
         validation_output = ValidationOutput(event=self.manager.Event())
         self.rid_to_output[main_entries[0].rid] = validation_output
+        self._pending_validations[main_entries[0].rid] = validation_output
 
         start_time = time.time()
-        await loop.run_in_executor(
-            None,
-            self.input_queue.put,
-            ValidationInput(main_entries, intermediate_entries, step),
-        )
-        # Get result from worker process
-        await loop.run_in_executor(None, validation_output.event.wait)
+        
+        # Monitor worker health while waiting
+        try:
+            await loop.run_in_executor(
+                None,
+                self.input_queue.put,
+                ValidationInput(main_entries, intermediate_entries, step),
+            )
+            
+            # Wait for result with periodic worker health checks
+            while not validation_output.event.wait(timeout=5.0):
+                if not self._is_worker_alive():
+                    logger.error("Worker died during grouped validation")
+                    if main_entries[0].rid in self._pending_validations:
+                        del self._pending_validations[main_entries[0].rid]
+                    return (
+                        ValidationStatus.CRASHED,
+                        "Validation worker crashed during processing",
+                        None,
+                    )
+        except Exception as e:
+            logger.error(f"Error during grouped validation: {e}")
+            if main_entries[0].rid in self._pending_validations:
+                del self._pending_validations[main_entries[0].rid]
+            return ValidationStatus.CRASHED, f"Validation error: {str(e)}", None
+        
         logger.info(f"Validation time: {time.time() - start_time:.2f} seconds")
 
         # TODO: This is kind of a hack because of the way ManagerDict works.
@@ -715,6 +806,8 @@ class ValidationEngine:
         validation_output = self.rid_to_output[main_entries[0].rid]
         result = validation_output.get_result()
         del self.rid_to_output[main_entries[0].rid]
+        if main_entries[0].rid in self._pending_validations:
+            del self._pending_validations[main_entries[0].rid]
         return result
 
     def stop(self):
